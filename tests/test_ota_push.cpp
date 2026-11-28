@@ -63,6 +63,8 @@ struct SimControl : OtaPort {
         bool noHandshake = false;
         int dropChunkAt = -1;
         bool loseEndAck = false; // the reply carrying the END Ack
+        bool neverBootsAfterEnd = false;
+        uint32_t msPerExchange = 1;
 
         explicit SimControl(const std::vector<uint8_t>& image) : image(image) {
             prepareReply(STATUS_ACK, 0);
@@ -85,7 +87,7 @@ struct SimControl : OtaPort {
                 }
                 return false;
             }
-            clock += 1;
+            clock += msPerExchange;
             memcpy(rx, pending, FRAME_LEN);
             if (corruptRxEvery && exchanges % corruptRxEvery == 0) {
                 rx[exchanges % FRAME_LEN] ^= 1 << (exchanges % 8);
@@ -96,6 +98,7 @@ struct SimControl : OtaPort {
                 }
                 resetAfterThis = false;
                 refusals = REBOOT_REFUSALS;
+                noHandshake = neverBootsAfterEnd;
                 return true;
             }
             uint8_t frame[FRAME_LEN];
@@ -177,7 +180,7 @@ struct SimControl : OtaPort {
                 state = STATE_NEW;
                 resetAfterThis = true;
                 return STATUS_ACK;
-            default: // OP_OTA_CONFIRM
+            case OP_OTA_CONFIRM:
                 if (b > SLOT_SIZE || crc32(slots[booted].data(), b) != a) {
                     return STATUS_BAD_ARGUMENT;
                 }
@@ -186,6 +189,8 @@ struct SimControl : OtaPort {
                 }
                 state = STATE_VALID;
                 return STATUS_ACK;
+            default:
+                return STATUS_UNKNOWN_OPCODE;
             }
         }
 
@@ -268,6 +273,27 @@ static int testLostEndAck() {
     return 0;
 }
 
+static int testEndTimeout() {
+    std::vector<uint8_t> image = makeImage();
+    SimControl sim(image);
+    sim.loseEndAck = true;
+    sim.neverBootsAfterEnd = true;
+    CHECK(push(sim) == OTA_FAILED);
+    CHECK(sim.clock <= 12500);
+    return 0;
+}
+
+// A real 140 KB push takes far longer than the 2 s no-growth timeout
+static int testLongPush() {
+    std::vector<uint8_t> image = makeImage();
+    SimControl sim(image);
+    sim.msPerExchange = 5;
+    CHECK(push(sim) == OTA_UPDATED);
+    CHECK(sim.clock > 5000);
+    CHECK(bootedImageIs(sim, image));
+    return 0;
+}
+
 static int testCrcMismatch() {
     std::vector<uint8_t> image = makeImage();
     SimControl sim(image);
@@ -327,7 +353,7 @@ int main() {
     const uint8_t catalogue[] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
     CHECK(crc32(catalogue, 9) == 0xCBF43926); // CRC-32/ISO-HDLC check value
 
-    int failed = testClean() + testCorruptedBothWays() + testResendAfterDrop() + testLostEndAck() + testCrcMismatch() +
+    int failed = testClean() + testCorruptedBothWays() + testResendAfterDrop() + testLostEndAck() + testEndTimeout() + testLongPush() + testCrcMismatch() +
                  testRollback() + testOldFirmware() + testNoHandshake() + testRefuseBadImage() +
                  testResultNames();
     if (failed) {
