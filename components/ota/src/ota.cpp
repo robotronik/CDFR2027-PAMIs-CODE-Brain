@@ -66,11 +66,15 @@ static void wifiOff() {
 static esp_https_ota_handle_t beginDownload() {
     esp_http_client_config_t http = {};
     http.url = CONFIG_OTA_SERVER_URL "/brain.bin";
+    http.timeout_ms = 1000; // per connect/read, so a dead server costs ~1 s a try, but a slow transfer is not cut
     esp_https_ota_config_t config = {};
     config.http_config = &http;
     for (int i = 0; i < BEGIN_TRIES; i++) {
+        // Without an IP the DNS lookup alone can take several seconds, so wait for the IP instead
+        esp_netif_ip_info_t ip = {};
+        esp_netif_get_ip_info(esp_netif_get_handle_from_ifkey("WIFI_STA_DEF"), &ip);
         esp_https_ota_handle_t handle = nullptr;
-        if (esp_https_ota_begin(&config, &handle) == ESP_OK) {
+        if (ip.ip.addr != 0 && esp_https_ota_begin(&config, &handle) == ESP_OK) {
             return handle;
         }
         vTaskDelay(pdMS_TO_TICKS(BEGIN_RETRY_MS));
