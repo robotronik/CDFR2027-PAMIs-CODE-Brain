@@ -12,6 +12,15 @@ idf.py build
 idf.py -p /dev/ttyACM0 flash monitor
 ```
 
+## OTA
+
+Over-the-air update of both boards at boot. The first OTA-capable images go over USB.
+
+1. `idf.py menuconfig`, menu `OTA`: set `OTA_WIFI_SSID` (empty = OTA off), `OTA_WIFI_PASSWORD` and `OTA_SERVER_URL`.
+2. On the laptop, with the IDF and espup environments sourced: `tools/ota-serve.sh`
+   (builds Brain and Control, serves them on port 8000).
+3. Reboot the robot: it downloads, updates both boards, reports to the server, and turns Wi-Fi off.
+
 ## Host tests
 
 ```sh

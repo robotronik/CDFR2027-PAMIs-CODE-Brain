@@ -25,6 +25,12 @@ cmake -S tests -B tests/build && cmake --build tests/build && ctest --test-dir t
   Other modules call `stop`, `setTargetPos`, `setServo` (queued) and `getLastReply` (pose, flags).
   Replies run one exchange behind. A Nop is sent every 50 ms because the ControlBoard
   stops after 500 ms without a valid frame.
+- `ota`: one-shot task at boot. Validates a trial image, downloads `brain.bin` (restarts if new) and
+  `control.bin` (pushed to the ControlBoard over SPI), reports to the server, then turns Wi-Fi off.
+  Menuconfig `OTA` menu: `OTA_WIFI_SSID` (empty = OTA off), `OTA_WIFI_PASSWORD`, `OTA_SERVER_URL`.
+  `sdkconfig` holds the credentials: never commit it.
+- `tools/ota-serve.sh`: builds both firmwares and serves them on port 8000 (IDF and espup sourced first).
+  The first OTA-capable images (Brain and Control) must be flashed over USB.
 
 ## Code conventions
 

@@ -10,10 +10,13 @@
 #include "esp_mac.h"
 #include "esp_netif.h"
 #include "esp_ota_ops.h"
+#include "esp_partition.h"
+#include "esp_rom_crc.h"
 #include "esp_system.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "nvs.h"
 #include "nvs_flash.h"
 
 static const char* TAG = "ota";
@@ -108,6 +111,62 @@ static ota_result_t updateBrain(esp_https_ota_handle_t handle, bool validated) {
     return result;
 }
 
+static const size_t SECTOR = 4096;
+
+// Downloads control.bin into the control partition (size checked before any erase), then pushes it unless it is
+// the one already pushed (CRC and size kept in NVS).
+static ota_result_t updateControl(ControlLink& link) {
+    const esp_partition_t* part =
+        esp_partition_find_first(ESP_PARTITION_TYPE_DATA, (esp_partition_subtype_t)0x40, "control");
+    esp_http_client_config_t http = {};
+    http.url = CONFIG_OTA_SERVER_URL "/control.bin";
+    esp_http_client_handle_t client = esp_http_client_init(&http);
+    if (part == nullptr || client == nullptr) {
+        return OTA_FAILED;
+    }
+    ota_result_t result = OTA_FAILED;
+    int64_t length = -1;
+    if (esp_http_client_open(client, 0) == ESP_OK) {
+        length = esp_http_client_fetch_headers(client);
+    }
+    if (length > 0 && (uint64_t)length <= part->size && esp_http_client_get_status_code(client) == 200) {
+        uint32_t size = (uint32_t)length;
+        uint32_t crc = 0;
+        uint32_t done = 0;
+        uint8_t buf[1024];
+        bool ok = esp_partition_erase_range(part, 0, (size + SECTOR - 1) / SECTOR * SECTOR) == ESP_OK;
+        while (ok && done < size) {
+            int n = esp_http_client_read(client, (char*)buf, sizeof(buf));
+            ok = n > 0 && done + n <= size && esp_partition_write(part, done, buf, n) == ESP_OK;
+            if (ok) {
+                crc = esp_rom_crc32_le(crc, buf, n);
+                done += n;
+            }
+        }
+        if (ok) {
+            nvs_handle_t nvs;
+            uint32_t oldCrc = 0;
+            uint32_t oldSize = 0;
+            bool open = nvs_open("ota", NVS_READWRITE, &nvs) == ESP_OK;
+            bool known = open && nvs_get_u32(nvs, "ctl_crc", &oldCrc) == ESP_OK &&
+                         nvs_get_u32(nvs, "ctl_size", &oldSize) == ESP_OK;
+            result = known && oldCrc == crc && oldSize == size ? OTA_SAME : link.pushImage(part, size, crc);
+            if (open) {
+                if (result != OTA_FAILED) {
+                    nvs_set_u32(nvs, "ctl_crc", crc);
+                    nvs_set_u32(nvs, "ctl_size", size);
+                    nvs_commit(nvs);
+                }
+                nvs_close(nvs);
+            }
+        }
+    } else {
+        ESP_LOGE(TAG, "control.bin refused: length %lld", (long long)length);
+    }
+    esp_http_client_cleanup(client);
+    return result;
+}
+
 static void report(ota_result_t brain, ota_result_t control) {
     uint8_t mac[6];
     esp_read_mac(mac, ESP_MAC_WIFI_STA);
@@ -125,7 +184,7 @@ static void report(ota_result_t brain, ota_result_t control) {
     esp_http_client_cleanup(client);
 }
 
-static void otaTask(void*) {
+static void otaTask(void* arg) {
     // The trial image is validated before anything else, so an unreachable server never causes a rollback
     bool validated = false;
     esp_ota_img_states_t state;
@@ -144,7 +203,7 @@ static void otaTask(void*) {
         esp_https_ota_handle_t handle = beginDownload();
         if (handle != nullptr) {
             ota_result_t brain = updateBrain(handle, validated);
-            ota_result_t control = OTA_FAILED; // the Control push comes later
+            ota_result_t control = updateControl(*(ControlLink*)arg);
             report(brain, control);
         }
     }
