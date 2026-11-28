@@ -8,3 +8,8 @@ enable_testing()
 add_executable(test_protocol test_protocol.cpp ../components/control_link/src/protocol.cpp)
 target_include_directories(test_protocol PRIVATE ../components/control_link/include)
 add_test(NAME protocol COMMAND test_protocol)
+
+add_executable(test_ota_push test_ota_push.cpp ../components/control_link/src/protocol.cpp
+                             ../components/control_link/src/ota_push.cpp)
+target_include_directories(test_ota_push PRIVATE ../components/control_link/include)
+add_test(NAME ota_push COMMAND test_ota_push)
