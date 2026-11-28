@@ -14,6 +14,7 @@ static const char* TAG = "control_link";
 static const int EXCHANGE_PERIOD_MS = 50;
 static const int HANDSHAKE_TIMEOUT_MS = 100;
 static const int COMMAND_QUEUE_DEPTH = 8;
+static const int PUSH_BUS_TIMEOUT_MS = 2000;
 
 struct command_t {
         opcode_t opcode;
@@ -259,7 +260,11 @@ struct SpiOtaPort : OtaPort {
 };
 
 ota_result_t ControlLink::pushImage(const esp_partition_t* image, uint32_t size, uint32_t crc) {
-    xSemaphoreTake(bus, portMAX_DELAY);
+    // run() can hold the bus forever while the Control is unplugged, so give up rather than hang the OTA task
+    if (bus == nullptr || xSemaphoreTake(bus, pdMS_TO_TICKS(PUSH_BUS_TIMEOUT_MS)) != pdTRUE) {
+        ESP_LOGE(TAG, "pushImage: bus not available");
+        return OTA_FAILED;
+    }
     // Drop a handshake edge left over from before the push
     xSemaphoreTake(ready, 0);
     SpiOtaPort port(device, ready, pins.handshake, image, txFrame, rxFrame);
