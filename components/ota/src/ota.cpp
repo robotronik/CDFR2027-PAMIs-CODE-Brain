@@ -50,7 +50,8 @@ static bool wifiStart() {
     wifi_config_t config = {};
     strlcpy((char*)config.sta.ssid, CONFIG_OTA_WIFI_SSID, sizeof(config.sta.ssid));
     strlcpy((char*)config.sta.password, CONFIG_OTA_WIFI_PASSWORD, sizeof(config.sta.password));
-    return esp_wifi_set_mode(WIFI_MODE_STA) == ESP_OK && esp_wifi_set_config(WIFI_IF_STA, &config) == ESP_OK &&
+    // credentials stay in RAM, not rewritten to flash at every boot
+    return esp_wifi_set_storage(WIFI_STORAGE_RAM) == ESP_OK && esp_wifi_set_mode(WIFI_MODE_STA) == ESP_OK && esp_wifi_set_config(WIFI_IF_STA, &config) == ESP_OK &&
            esp_wifi_start() == ESP_OK && esp_wifi_connect() == ESP_OK;
 }
 
@@ -97,12 +98,15 @@ static ota_result_t updateBrain(esp_https_ota_handle_t handle, bool validated) {
         do {
             err = esp_https_ota_perform(handle);
         } while (err == ESP_ERR_HTTPS_OTA_IN_PROGRESS);
-        if (err == ESP_OK && esp_https_ota_finish(handle) == ESP_OK) {
-            ESP_LOGI(TAG, "new image downloaded, restarting");
-            esp_restart();
-        }
-        ESP_LOGE(TAG, "download failed: %s", esp_err_to_name(err));
-        if (err != ESP_OK) {
+        if (err == ESP_OK) {
+            err = esp_https_ota_finish(handle); // frees the handle, even on error
+            if (err == ESP_OK) {
+                ESP_LOGI(TAG, "new image downloaded, restarting");
+                esp_restart();
+            }
+            ESP_LOGE(TAG, "finish failed: %s", esp_err_to_name(err));
+        } else {
+            ESP_LOGE(TAG, "download failed: %s", esp_err_to_name(err));
             esp_https_ota_abort(handle);
         }
         return OTA_FAILED;
@@ -118,10 +122,14 @@ static const size_t SECTOR = 4096;
 static ota_result_t updateControl(ControlLink& link) {
     const esp_partition_t* part =
         esp_partition_find_first(ESP_PARTITION_TYPE_DATA, (esp_partition_subtype_t)0x40, "control");
+    if (part == nullptr) {
+        ESP_LOGE(TAG, "no control partition");
+        return OTA_FAILED;
+    }
     esp_http_client_config_t http = {};
     http.url = CONFIG_OTA_SERVER_URL "/control.bin";
     esp_http_client_handle_t client = esp_http_client_init(&http);
-    if (part == nullptr || client == nullptr) {
+    if (client == nullptr) {
         return OTA_FAILED;
     }
     ota_result_t result = OTA_FAILED;
@@ -143,6 +151,9 @@ static ota_result_t updateControl(ControlLink& link) {
                 done += n;
             }
         }
+        if (!ok) {
+            ESP_LOGE(TAG, "control.bin download failed at %lu of %lu", (unsigned long)done, (unsigned long)size);
+        }
         if (ok) {
             nvs_handle_t nvs;
             uint32_t oldCrc = 0;
@@ -153,15 +164,17 @@ static ota_result_t updateControl(ControlLink& link) {
             result = known && oldCrc == crc && oldSize == size ? OTA_SAME : link.pushImage(part, size, crc);
             if (open) {
                 if (result != OTA_FAILED) {
-                    nvs_set_u32(nvs, "ctl_crc", crc);
-                    nvs_set_u32(nvs, "ctl_size", size);
-                    nvs_commit(nvs);
+                    if (nvs_set_u32(nvs, "ctl_crc", crc) != ESP_OK || nvs_set_u32(nvs, "ctl_size", size) != ESP_OK ||
+                        nvs_commit(nvs) != ESP_OK) {
+                        ESP_LOGE(TAG, "cannot save the control image CRC");
+                    }
                 }
                 nvs_close(nvs);
             }
         }
     } else {
-        ESP_LOGE(TAG, "control.bin refused: length %lld", (long long)length);
+        ESP_LOGE(TAG, "control.bin refused: status %d, length %lld", esp_http_client_get_status_code(client),
+                 (long long)length);
     }
     esp_http_client_cleanup(client);
     return result;
