@@ -62,6 +62,7 @@ struct SimControl : OtaPort {
         bool oldFirmware = false;
         bool noHandshake = false;
         int dropChunkAt = -1;
+        bool loseEndAck = false; // the reply carrying the END Ack
 
         explicit SimControl(const std::vector<uint8_t>& image) : image(image) {
             prepareReply(STATUS_ACK, 0);
@@ -90,6 +91,9 @@ struct SimControl : OtaPort {
                 rx[exchanges % FRAME_LEN] ^= 1 << (exchanges % 8);
             }
             if (resetAfterThis) {
+                if (loseEndAck) {
+                    rx[5] ^= 0x01;
+                }
                 resetAfterThis = false;
                 refusals = REBOOT_REFUSALS;
                 return true;
@@ -254,6 +258,16 @@ static int testResendAfterDrop() {
     return 0;
 }
 
+static int testLostEndAck() {
+    std::vector<uint8_t> image = makeImage();
+    SimControl sim(image);
+    sim.loseEndAck = true;
+    CHECK(push(sim) == OTA_UPDATED);
+    CHECK(bootedImageIs(sim, image));
+    CHECK(sim.state == STATE_VALID);
+    return 0;
+}
+
 static int testCrcMismatch() {
     std::vector<uint8_t> image = makeImage();
     SimControl sim(image);
@@ -313,7 +327,7 @@ int main() {
     const uint8_t catalogue[] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
     CHECK(crc32(catalogue, 9) == 0xCBF43926); // CRC-32/ISO-HDLC check value
 
-    int failed = testClean() + testCorruptedBothWays() + testResendAfterDrop() + testCrcMismatch() +
+    int failed = testClean() + testCorruptedBothWays() + testResendAfterDrop() + testLostEndAck() + testCrcMismatch() +
                  testRollback() + testOldFirmware() + testNoHandshake() + testRefuseBadImage() +
                  testResultNames();
     if (failed) {

@@ -5,7 +5,9 @@
 // No IDF includes and no heap: the host tests build this file against a simulated Control
 
 constexpr uint32_t BEGIN_TIMEOUT_MS = 2000;
-constexpr uint32_t DATA_TIMEOUT_MS = 2000; // without the position growing, END included
+constexpr uint32_t DATA_TIMEOUT_MS = 2000; // without the position growing, until the first END
+// From the first END: the Control may reboot before its Ack is read, and rebooting isn't an error
+constexpr uint32_t END_TIMEOUT_MS = 10000;
 constexpr uint32_t CONFIRM_TIMEOUT_MS = 10000;
 constexpr uint8_t ESP_IMAGE_MAGIC = 0xE9;
 
@@ -44,13 +46,13 @@ ota_result_t pushImage(OtaPort& port, uint32_t size, uint32_t crc) {
     uint32_t largest = 0;
     bool endSent = false;
     bool accepted = false;
-    uint32_t since = port.nowMs(); // phase start, or the last time the position grew
+    uint32_t since = port.nowMs(); // phase start, the last growth before END, or the first END
     uint8_t tx[FRAME_LEN];
     uint8_t rx[FRAME_LEN];
     while (true) {
         uint32_t timeout = BEGIN_TIMEOUT_MS;
         if (phase == PHASE_DATA) {
-            timeout = DATA_TIMEOUT_MS;
+            timeout = endSent ? END_TIMEOUT_MS : DATA_TIMEOUT_MS;
         } else if (phase == PHASE_CONFIRM) {
             timeout = CONFIRM_TIMEOUT_MS;
         }
@@ -73,6 +75,9 @@ ota_result_t pushImage(OtaPort& port, uint32_t size, uint32_t crc) {
             continue;
         }
         if (phase == PHASE_DATA && next == size) {
+            if (!endSent) {
+                since = port.nowMs();
+            }
             endSent = true;
         } else if (phase == PHASE_DATA) {
             sent = next;
@@ -97,7 +102,7 @@ ota_result_t pushImage(OtaPort& port, uint32_t size, uint32_t crc) {
             } else if (!isOta) {
                 next = sent + 8;
             } else {
-                if (ota.position > largest) {
+                if (!endSent && ota.position > largest) {
                     largest = ota.position;
                     since = port.nowMs();
                 }
