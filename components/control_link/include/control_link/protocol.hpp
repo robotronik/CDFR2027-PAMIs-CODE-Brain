@@ -27,7 +27,15 @@ enum opcode_t : uint8_t {
     OP_STOP = 1,
     OP_TARGET_POS = 2,
     OP_SET_SERVO = 3,
+    OP_OTA_BEGIN = 4,
+    OP_OTA_DATA = 5,
+    OP_OTA_END = 6,
+    OP_OTA_CONFIRM = 7,
 };
+
+constexpr uint8_t SEQ_OTA_DATA = 0x01;
+constexpr uint8_t SEQ_OTA_END = 0xE0;
+constexpr uint8_t SEQ_OTA_CONFIRM = 0xC0;
 
 // x, y in mm, theta in rad (counter-clockwise), world frame of the OTOS
 struct reply_t {
@@ -48,3 +56,20 @@ void encodeSetServo(uint8_t* frame, uint8_t seq, uint8_t id, uint8_t angleDeg);
 
 // false on bad magic or bad CRC
 bool decodeReply(const uint8_t* frame, reply_t* reply);
+
+// Reply from OTA_BEGIN until the Control reboots: bytes 3..15 carry position and size instead of a pose
+struct ota_reply_t {
+        uint8_t status;
+        uint8_t flags;
+        uint8_t seq;
+        uint32_t position;
+        uint32_t size;
+};
+
+void encodeOtaBegin(uint8_t* frame, uint8_t seq, uint32_t size);
+void encodeOtaData(uint8_t* frame, uint8_t seq, uint32_t offset, const uint8_t* bytes8);
+void encodeOtaEnd(uint8_t* frame, uint8_t seq, uint32_t crc);
+void encodeOtaConfirm(uint8_t* frame, uint8_t seq, uint32_t crc, uint32_t size);
+
+// false on bad magic, bad CRC, or [11..15] not zero (a pose reply)
+bool decodeOtaReply(const uint8_t* frame, ota_reply_t* reply);

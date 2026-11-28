@@ -70,3 +70,49 @@ bool decodeReply(const uint8_t* frame, reply_t* reply) {
     memcpy(&reply->theta, &frame[11], 4);
     return true;
 }
+
+void encodeOtaBegin(uint8_t* frame, uint8_t seq, uint32_t size) {
+    beginFrame(frame, OP_OTA_BEGIN, seq);
+    memcpy(&frame[3], &size, 4);
+    endFrame(frame);
+}
+
+void encodeOtaData(uint8_t* frame, uint8_t seq, uint32_t offset, const uint8_t* bytes8) {
+    beginFrame(frame, OP_OTA_DATA, seq);
+    memcpy(&frame[3], &offset, 4);
+    memcpy(&frame[7], bytes8, 8);
+    endFrame(frame);
+}
+
+void encodeOtaEnd(uint8_t* frame, uint8_t seq, uint32_t crc) {
+    beginFrame(frame, OP_OTA_END, seq);
+    memcpy(&frame[3], &crc, 4);
+    endFrame(frame);
+}
+
+void encodeOtaConfirm(uint8_t* frame, uint8_t seq, uint32_t crc, uint32_t size) {
+    beginFrame(frame, OP_OTA_CONFIRM, seq);
+    memcpy(&frame[3], &crc, 4);
+    memcpy(&frame[7], &size, 4);
+    endFrame(frame);
+}
+
+bool decodeOtaReply(const uint8_t* frame, ota_reply_t* reply) {
+    if (frame[0] != MAGIC) {
+        return false;
+    }
+    if (crc8(frame, FRAME_LEN - 1) != frame[FRAME_LEN - 1]) {
+        return false;
+    }
+    for (int i = 11; i < FRAME_LEN - 1; i++) {
+        if (frame[i] != 0) {
+            return false;
+        }
+    }
+    reply->status = frame[1] & STATUS_MASK;
+    reply->flags = frame[1] & ~STATUS_MASK;
+    reply->seq = frame[2];
+    memcpy(&reply->position, &frame[3], 4);
+    memcpy(&reply->size, &frame[7], 4);
+    return true;
+}
