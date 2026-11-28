@@ -2,10 +2,12 @@
 
 #include <stdint.h>
 
+#include "control_link/ota_push.hpp"
 #include "control_link/protocol.hpp"
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 #include "esp_attr.h"
+#include "esp_partition.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
@@ -31,6 +33,9 @@ class ControlLink {
         bool setServo(uint8_t id, uint8_t angleDeg);
         // Latest pose, status and flags from the ControlBoard; false before the first reply
         bool getLastReply(reply_t* reply);
+        // Pushes the image to the Control and waits for it to boot it. Blocks for the whole push and holds the bus,
+        // so queued commands and Nops wait until it ends
+        ota_result_t pushImage(const esp_partition_t* image, uint32_t size, uint32_t crc);
 
     private:
         static void taskEntry(void* self);
@@ -43,6 +48,7 @@ class ControlLink {
         SemaphoreHandle_t ready = nullptr;
         QueueHandle_t commands = nullptr;
         QueueHandle_t lastReply = nullptr;
+        SemaphoreHandle_t bus = nullptr; // held by run() per exchange and by pushImage for a whole push
         WORD_ALIGNED_ATTR uint8_t txFrame[FRAME_LEN];
         WORD_ALIGNED_ATTR uint8_t rxFrame[FRAME_LEN];
 };

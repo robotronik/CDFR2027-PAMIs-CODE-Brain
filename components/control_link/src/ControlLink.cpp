@@ -1,6 +1,11 @@
 #include "control_link/ControlLink.hpp"
 
+#include <string.h>
+
+#include "control_link/ota_push.hpp"
 #include "esp_log.h"
+#include "esp_partition.h"
+#include "esp_timer.h"
 #include "freertos/task.h"
 
 static const char* TAG = "control_link";
@@ -50,7 +55,8 @@ bool ControlLink::start(const control_link_pins_t& pins) {
     commands = xQueueCreate(COMMAND_QUEUE_DEPTH, sizeof(command_t));
     // A one-slot queue holding only the newest reply, overwritten on each exchange
     lastReply = xQueueCreate(1, sizeof(reply_t));
-    if (ready == nullptr || commands == nullptr || lastReply == nullptr) {
+    this->bus = xSemaphoreCreateMutex();
+    if (this->bus == nullptr || ready == nullptr || commands == nullptr || lastReply == nullptr) {
         ESP_LOGE(TAG, "out of memory");
         return false;
     }
@@ -153,6 +159,8 @@ void ControlLink::run() {
         if (xQueueReceive(commands, &command, pdMS_TO_TICKS(EXCHANGE_PERIOD_MS)) != pdTRUE) {
             command.opcode = OP_NOP;
         }
+        // Held until the exchange is done, so pushImage never interleaves with it
+        xSemaphoreTake(bus, portMAX_DELAY);
         waitForControlBoard();
 
         switch (command.opcode) {
@@ -201,5 +209,61 @@ void ControlLink::run() {
             first = false;
             seq++;
         }
+        xSemaphoreGive(bus);
     }
+}
+
+// Runs the push state machine over the real SPI; the caller holds the bus
+struct SpiOtaPort : OtaPort {
+        SpiOtaPort(spi_device_handle_t device, SemaphoreHandle_t ready, gpio_num_t handshake, const esp_partition_t* image,
+                   uint8_t* txFrame, uint8_t* rxFrame)
+            : device(device), ready(ready), handshake(handshake), image(image), txFrame(txFrame), rxFrame(rxFrame) {}
+
+        bool exchange(const uint8_t* tx, uint8_t* rx) override {
+            // Like waitForControlBoard, but gives up on timeout instead of looping
+            if (xSemaphoreTake(ready, pdMS_TO_TICKS(HANDSHAKE_TIMEOUT_MS)) != pdTRUE && gpio_get_level(handshake) != 1) {
+                return false;
+            }
+            memcpy(txFrame, tx, FRAME_LEN); // the caller's buffers may not be DMA-capable
+            spi_transaction_t transaction = {};
+            transaction.length = FRAME_LEN * 8;
+            transaction.tx_buffer = txFrame;
+            transaction.rx_buffer = rxFrame;
+            esp_err_t err = spi_device_transmit(device, &transaction);
+            if (err != ESP_OK) {
+                ESP_LOGE(TAG, "spi_device_transmit failed: %s", esp_err_to_name(err));
+                return false;
+            }
+            memcpy(rx, rxFrame, FRAME_LEN);
+            return true;
+        }
+
+        void readImage(uint32_t offset, uint8_t* bytes, int len) override {
+            esp_err_t err = esp_partition_read(image, offset, bytes, len);
+            if (err != ESP_OK) {
+                ESP_LOGE(TAG, "esp_partition_read failed: %s", esp_err_to_name(err));
+            }
+        }
+
+        uint32_t nowMs() override {
+            return (uint32_t)(esp_timer_get_time() / 1000);
+        }
+
+    private:
+        spi_device_handle_t device;
+        SemaphoreHandle_t ready;
+        gpio_num_t handshake;
+        const esp_partition_t* image;
+        uint8_t* txFrame;
+        uint8_t* rxFrame;
+};
+
+ota_result_t ControlLink::pushImage(const esp_partition_t* image, uint32_t size, uint32_t crc) {
+    xSemaphoreTake(bus, portMAX_DELAY);
+    // Drop a handshake edge left over from before the push
+    xSemaphoreTake(ready, 0);
+    SpiOtaPort port(device, ready, pins.handshake, image, txFrame, rxFrame);
+    ota_result_t result = ::pushImage(port, size, crc);
+    xSemaphoreGive(bus);
+    return result;
 }
