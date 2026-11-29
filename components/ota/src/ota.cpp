@@ -30,6 +30,11 @@ static bool sameImage(const esp_app_desc_t& a, const esp_app_desc_t& b) {
     return memcmp(a.app_elf_sha256, b.app_elf_sha256, sizeof(a.app_elf_sha256)) == 0;
 }
 
+// A failed association (it happens) is retried until wifiOff; beginDownload's tries bound the wait
+static void onDisconnected(void*, esp_event_base_t, int32_t, void*) {
+    esp_wifi_connect();
+}
+
 // Wi-Fi up and connecting; the first esp_https_ota_begin retries cover the time until the IP is ready
 static bool wifiStart() {
     esp_err_t err = nvs_flash_init();
@@ -46,7 +51,8 @@ static bool wifiStart() {
     }
     esp_netif_create_default_wifi_sta();
     wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
-    if (esp_wifi_init(&init) != ESP_OK) {
+    if (esp_wifi_init(&init) != ESP_OK ||
+        esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, onDisconnected, nullptr) != ESP_OK) {
         return false;
     }
     wifi_config_t config = {};
@@ -58,6 +64,7 @@ static bool wifiStart() {
 }
 
 static void wifiOff() {
+    esp_event_handler_unregister(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, onDisconnected); // or disconnect reconnects
     esp_wifi_disconnect();
     esp_wifi_stop();
     esp_wifi_deinit();
