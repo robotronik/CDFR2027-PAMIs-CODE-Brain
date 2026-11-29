@@ -74,15 +74,6 @@ ota_result_t pushImage(OtaPort& port, uint32_t size, uint32_t crc) {
         if (!port.exchange(tx, rx)) {
             continue;
         }
-        if (phase == PHASE_DATA && next == size) {
-            if (!endSent) {
-                since = port.nowMs();
-            }
-            endSent = true;
-        } else if (phase == PHASE_DATA) {
-            sent = next;
-        }
-
         // The reply answers the previous request, its seq says which one
         reply_t reply;
         ota_reply_t ota;
@@ -95,6 +86,12 @@ ota_result_t pushImage(OtaPort& port, uint32_t size, uint32_t crc) {
                 since = port.nowMs();
             }
         } else if (phase == PHASE_DATA) {
+            if (next != size) {
+                sent = next;
+            } else if (!endSent) {
+                endSent = true;
+                since = port.nowMs();
+            }
             if (readable && !isOta && endSent) {
                 // The END Ack got lost and the Control rebooted, CONFIRM tells what it booted
                 phase = PHASE_CONFIRM;

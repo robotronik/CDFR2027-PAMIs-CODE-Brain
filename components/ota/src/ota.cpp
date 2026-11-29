@@ -1,5 +1,7 @@
 #include "ota/ota.hpp"
 
+#include <inttypes.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "esp_app_desc.h"
@@ -119,68 +121,86 @@ static ota_result_t updateBrain(esp_https_ota_handle_t handle, bool validated) {
     return result;
 }
 
-static const size_t SECTOR = 4096;
+// CRC32 and size of the served control.bin, from the "<crc> <size>" line ota-serve.sh writes to control.crc
+static bool fetchControlId(uint32_t* crc, uint32_t* size) {
+    esp_http_client_config_t http = {};
+    http.url = CONFIG_OTA_SERVER_URL "/control.crc";
+    esp_http_client_handle_t client = esp_http_client_init(&http);
+    if (client == nullptr) {
+        return false;
+    }
+    char text[32] = {};
+    bool ok = esp_http_client_open(client, 0) == ESP_OK && esp_http_client_fetch_headers(client) > 0 &&
+              esp_http_client_get_status_code(client) == 200 &&
+              esp_http_client_read(client, text, sizeof(text) - 1) > 0 &&
+              sscanf(text, "%" SCNu32 " %" SCNu32, crc, size) == 2;
+    esp_http_client_cleanup(client);
+    return ok;
+}
 
-// Downloads control.bin into the control partition (size checked before any erase), then pushes it unless it is
-// the one already pushed (CRC and size kept in NVS).
-static ota_result_t updateControl(ControlLink& link) {
-    const esp_partition_t* part =
-        esp_partition_find_first(ESP_PARTITION_TYPE_DATA, (esp_partition_subtype_t)0x40, "control");
-    if (part == nullptr) {
-        ESP_LOGE(TAG, "no control partition");
-        return OTA_FAILED;
+// Downloads control.bin into the control partition. False unless it has the size and CRC from control.crc.
+static bool downloadControl(const esp_partition_t* part, uint32_t size, uint32_t crc) {
+    if (size == 0 || size > part->size) { // checked before any erase
+        ESP_LOGE(TAG, "control.bin refused: size %lu", (unsigned long)size);
+        return false;
     }
     esp_http_client_config_t http = {};
     http.url = CONFIG_OTA_SERVER_URL "/control.bin";
     esp_http_client_handle_t client = esp_http_client_init(&http);
     if (client == nullptr) {
-        return OTA_FAILED;
+        return false;
     }
-    ota_result_t result = OTA_FAILED;
-    int64_t length = -1;
-    if (esp_http_client_open(client, 0) == ESP_OK) {
-        length = esp_http_client_fetch_headers(client);
-    }
-    if (length > 0 && (uint64_t)length <= part->size && esp_http_client_get_status_code(client) == 200) {
-        uint32_t size = (uint32_t)length;
-        uint32_t crc = 0;
-        uint32_t done = 0;
-        uint8_t buf[1024];
-        bool ok = esp_partition_erase_range(part, 0, (size + SECTOR - 1) / SECTOR * SECTOR) == ESP_OK;
-        while (ok && done < size) {
-            int n = esp_http_client_read(client, (char*)buf, sizeof(buf));
-            ok = n > 0 && done + n <= size && esp_partition_write(part, done, buf, n) == ESP_OK;
-            if (ok) {
-                crc = esp_rom_crc32_le(crc, buf, n);
-                done += n;
-            }
-        }
-        if (!ok) {
-            ESP_LOGE(TAG, "control.bin download failed at %lu of %lu", (unsigned long)done, (unsigned long)size);
-        }
+    bool ok = esp_http_client_open(client, 0) == ESP_OK && esp_http_client_fetch_headers(client) == size &&
+              esp_http_client_get_status_code(client) == 200 &&
+              esp_partition_erase_range(part, 0, (size + part->erase_size - 1) / part->erase_size * part->erase_size) ==
+                  ESP_OK;
+    uint32_t got = 0;
+    uint32_t done = 0;
+    uint8_t buf[1024];
+    while (ok && done < size) {
+        int n = esp_http_client_read(client, (char*)buf, sizeof(buf));
+        ok = n > 0 && done + n <= size && esp_partition_write(part, done, buf, n) == ESP_OK;
         if (ok) {
-            nvs_handle_t nvs;
-            uint32_t oldCrc = 0;
-            uint32_t oldSize = 0;
-            bool open = nvs_open("ota", NVS_READWRITE, &nvs) == ESP_OK;
-            bool known = open && nvs_get_u32(nvs, "ctl_crc", &oldCrc) == ESP_OK &&
-                         nvs_get_u32(nvs, "ctl_size", &oldSize) == ESP_OK;
-            result = known && oldCrc == crc && oldSize == size ? OTA_SAME : link.pushImage(part, size, crc);
-            if (open) {
-                if (result != OTA_FAILED) {
-                    if (nvs_set_u32(nvs, "ctl_crc", crc) != ESP_OK || nvs_set_u32(nvs, "ctl_size", size) != ESP_OK ||
-                        nvs_commit(nvs) != ESP_OK) {
-                        ESP_LOGE(TAG, "cannot save the control image CRC");
-                    }
-                }
-                nvs_close(nvs);
-            }
+            got = esp_rom_crc32_le(got, buf, n);
+            done += n;
         }
-    } else {
-        ESP_LOGE(TAG, "control.bin refused: status %d, length %lld", esp_http_client_get_status_code(client),
-                 (long long)length);
     }
     esp_http_client_cleanup(client);
+    if (!ok || got != crc) {
+        ESP_LOGE(TAG, "control.bin download failed at %lu of %lu", (unsigned long)done, (unsigned long)size);
+        return false;
+    }
+    return true;
+}
+
+// Pushes the served Control image unless it is the one already pushed (CRC and size kept in NVS)
+static ota_result_t updateControl(ControlLink& link) {
+    const esp_partition_t* part =
+        esp_partition_find_first(ESP_PARTITION_TYPE_DATA, (esp_partition_subtype_t)0x40, "control");
+    uint32_t crc = 0;
+    uint32_t size = 0;
+    if (part == nullptr || !fetchControlId(&crc, &size)) {
+        ESP_LOGE(TAG, "no control partition or no control.crc");
+        return OTA_FAILED;
+    }
+    nvs_handle_t nvs;
+    uint32_t oldCrc = 0;
+    uint32_t oldSize = 0;
+    bool open = nvs_open("ota", NVS_READWRITE, &nvs) == ESP_OK;
+    bool known =
+        open && nvs_get_u32(nvs, "ctl_crc", &oldCrc) == ESP_OK && nvs_get_u32(nvs, "ctl_size", &oldSize) == ESP_OK;
+    ota_result_t result = OTA_SAME;
+    if (!known || oldCrc != crc || oldSize != size) {
+        result = downloadControl(part, size, crc) ? link.pushImage(part, size, crc) : OTA_FAILED;
+        if (open && result != OTA_FAILED &&
+            (nvs_set_u32(nvs, "ctl_crc", crc) != ESP_OK || nvs_set_u32(nvs, "ctl_size", size) != ESP_OK ||
+             nvs_commit(nvs) != ESP_OK)) {
+            ESP_LOGE(TAG, "cannot save the control image CRC");
+        }
+    }
+    if (open) {
+        nvs_close(nvs);
+    }
     return result;
 }
 

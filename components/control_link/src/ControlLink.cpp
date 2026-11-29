@@ -139,12 +139,13 @@ void IRAM_ATTR ControlLink::onHandshake(void* self) {
     portYIELD_FROM_ISR(woken);
 }
 
+bool ControlLink::handshakeReady() {
+    // Already high: the slave armed before our ISR existed (e.g. both boards booting)
+    return xSemaphoreTake(ready, pdMS_TO_TICKS(HANDSHAKE_TIMEOUT_MS)) == pdTRUE || gpio_get_level(pins.handshake) == 1;
+}
+
 void ControlLink::waitForControlBoard() {
-    while (xSemaphoreTake(ready, pdMS_TO_TICKS(HANDSHAKE_TIMEOUT_MS)) != pdTRUE) {
-        // Already high: the slave armed before our ISR existed (e.g. both boards booting)
-        if (gpio_get_level(pins.handshake) == 1) {
-            return;
-        }
+    while (!handshakeReady()) {
         ESP_LOGW(TAG, "ControlBoard not ready");
     }
 }
@@ -223,9 +224,7 @@ struct ControlLink::SpiOtaPort : OtaPort {
         SpiOtaPort(ControlLink& link, const esp_partition_t* image) : link(link), image(image) {}
 
         bool exchange(const uint8_t* tx, uint8_t* rx) override {
-            // Like waitForControlBoard, but gives up on timeout instead of looping
-            if (xSemaphoreTake(link.ready, pdMS_TO_TICKS(HANDSHAKE_TIMEOUT_MS)) != pdTRUE &&
-                gpio_get_level(link.pins.handshake) != 1) {
+            if (!link.handshakeReady()) {
                 return false;
             }
             memcpy(link.txFrame, tx, FRAME_LEN); // the caller's buffers may not be DMA-capable
