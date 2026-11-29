@@ -1,0 +1,13 @@
+menu "Wi-Fi"
+
+    config WIFI_SSID
+        string "Wi-Fi SSID"
+        default ""
+        help
+            empty = Wi-Fi off (and so no OTA)
+
+    config WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+
+endmenu

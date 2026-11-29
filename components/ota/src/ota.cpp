@@ -5,21 +5,18 @@
 #include <string.h>
 
 #include "esp_app_desc.h"
-#include "esp_event.h"
 #include "esp_http_client.h"
 #include "esp_https_ota.h"
 #include "esp_log.h"
 #include "esp_mac.h"
-#include "esp_netif.h"
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
 #include "esp_rom_crc.h"
 #include "esp_system.h"
-#include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "nvs.h"
-#include "nvs_flash.h"
+#include "wifi/wifi.hpp"
 
 static const char* TAG = "ota";
 
@@ -28,47 +25,6 @@ static const int BEGIN_RETRY_MS = 1000;
 
 static bool sameImage(const esp_app_desc_t& a, const esp_app_desc_t& b) {
     return memcmp(a.app_elf_sha256, b.app_elf_sha256, sizeof(a.app_elf_sha256)) == 0;
-}
-
-// A failed association (it happens) is retried until wifiOff; beginDownload's tries bound the wait
-static void onDisconnected(void*, esp_event_base_t, int32_t, void*) {
-    esp_wifi_connect();
-}
-
-// Wi-Fi up and connecting; the first esp_https_ota_begin retries cover the time until the IP is ready
-static bool wifiStart() {
-    esp_err_t err = nvs_flash_init();
-    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        nvs_flash_erase();
-        err = nvs_flash_init();
-    }
-    if (err != ESP_OK || esp_netif_init() != ESP_OK) {
-        return false;
-    }
-    err = esp_event_loop_create_default();
-    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
-        return false;
-    }
-    esp_netif_create_default_wifi_sta();
-    wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
-    if (esp_wifi_init(&init) != ESP_OK ||
-        esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, onDisconnected, nullptr) != ESP_OK) {
-        return false;
-    }
-    wifi_config_t config = {};
-    strlcpy((char*)config.sta.ssid, CONFIG_OTA_WIFI_SSID, sizeof(config.sta.ssid));
-    strlcpy((char*)config.sta.password, CONFIG_OTA_WIFI_PASSWORD, sizeof(config.sta.password));
-    // credentials stay in RAM, not rewritten to flash at every boot
-    return esp_wifi_set_storage(WIFI_STORAGE_RAM) == ESP_OK && esp_wifi_set_mode(WIFI_MODE_STA) == ESP_OK && esp_wifi_set_config(WIFI_IF_STA, &config) == ESP_OK &&
-           esp_wifi_start() == ESP_OK && esp_wifi_connect() == ESP_OK;
-}
-
-static void wifiOff() {
-    esp_event_handler_unregister(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, onDisconnected); // or disconnect reconnects
-    esp_wifi_disconnect();
-    esp_wifi_stop();
-    esp_wifi_deinit();
-    ESP_LOGI(TAG, "Wi-Fi off");
 }
 
 // nullptr when the server stays unreachable
@@ -80,10 +36,8 @@ static esp_https_ota_handle_t beginDownload() {
     config.http_config = &http;
     for (int i = 0; i < BEGIN_TRIES; i++) {
         // Without an IP the DNS lookup alone can take several seconds, so wait for the IP instead
-        esp_netif_ip_info_t ip = {};
-        esp_netif_get_ip_info(esp_netif_get_handle_from_ifkey("WIFI_STA_DEF"), &ip);
         esp_https_ota_handle_t handle = nullptr;
-        if (ip.ip.addr != 0 && esp_https_ota_begin(&config, &handle) == ESP_OK) {
+        if (wifiHasIp() && esp_https_ota_begin(&config, &handle) == ESP_OK) {
             return handle;
         }
         vTaskDelay(pdMS_TO_TICKS(BEGIN_RETRY_MS));
@@ -238,20 +192,19 @@ static void otaTask(void* arg) {
         validated = true;
         ESP_LOGI(TAG, "new image marked valid");
     }
-    if (strlen(CONFIG_OTA_WIFI_SSID) == 0) {
+    if (strlen(CONFIG_WIFI_SSID) == 0) {
         ESP_LOGI(TAG, "OTA off");
         vTaskDelete(nullptr);
     }
 
-    if (wifiStart()) {
-        esp_https_ota_handle_t handle = beginDownload();
-        if (handle != nullptr) {
-            ota_result_t brain = updateBrain(handle, validated);
-            ota_result_t control = updateControl(*(ControlLink*)arg);
-            report(brain, control);
-        }
+    esp_https_ota_handle_t handle = beginDownload();
+    if (handle != nullptr) {
+        ota_result_t brain = updateBrain(handle, validated);
+        ota_result_t control = updateControl(*(ControlLink*)arg);
+        report(brain, control);
+    } else {
+        ESP_LOGW(TAG, "no server, OTA skipped");
     }
-    wifiOff();
     vTaskDelete(nullptr);
 }
 

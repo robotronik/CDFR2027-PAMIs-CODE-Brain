@@ -16,11 +16,11 @@ idf.py -p /dev/ttyACM0 flash monitor
 
 Over-the-air update of both boards at boot. The first OTA-capable images go over USB.
 
-1. `idf.py menuconfig`, menu `OTA`: set `OTA_WIFI_SSID` (empty = OTA off), `OTA_WIFI_PASSWORD` and `OTA_SERVER_URL`.
+1. `idf.py menuconfig`: menu `Wi-Fi`, set `WIFI_SSID` (empty = Wi-Fi and OTA off) and `WIFI_PASSWORD`; menu `OTA`, set `OTA_SERVER_URL`.
 2. On the laptop, with the IDF and espup environments sourced: `tools/ota-serve.sh`
    (builds Brain and Control, serves them on port 8000).
    The laptop must accept incoming TCP 8000 from the robot's network (e.g. a LAN-only firewall rule), or every download times out.
-3. Reboot the robot: it downloads, updates both boards, reports to the server, and turns Wi-Fi off.
+3. Reboot the robot: it downloads, updates both boards and reports to the server. Wi-Fi stays on.
 
 ## Host tests
 

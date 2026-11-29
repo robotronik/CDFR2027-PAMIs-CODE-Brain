@@ -1,15 +1,5 @@
 menu "OTA"
 
-    config OTA_WIFI_SSID
-        string "Wi-Fi SSID"
-        default ""
-        help
-            empty = OTA off
-
-    config OTA_WIFI_PASSWORD
-        string "Wi-Fi password"
-        default ""
-
     config OTA_SERVER_URL
         string "Server URL"
         default "http://aorus-16x.local:8000"
