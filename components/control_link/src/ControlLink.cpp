@@ -2,9 +2,7 @@
 
 #include <string.h>
 
-#include "control_link/ota_push.hpp"
 #include "esp_log.h"
-#include "esp_partition.h"
 #include "esp_timer.h"
 #include "freertos/task.h"
 
@@ -179,14 +177,7 @@ void ControlLink::run() {
             break;
         }
 
-        spi_transaction_t transaction = {};
-        transaction.length = FRAME_LEN * 8;
-        transaction.tx_buffer = txFrame;
-        transaction.rx_buffer = rxFrame;
-        esp_err_t err = spi_device_transmit(device, &transaction);
-        if (err != ESP_OK) {
-            ESP_LOGE(TAG, "spi_device_transmit failed: %s", esp_err_to_name(err));
-        } else {
+        if (transmit()) {
             reply_t reply;
             if (!decodeReply(rxFrame, &reply)) {
                 ESP_LOGW(TAG, "bad reply (magic 0x%02x)", rxFrame[0]);
@@ -214,28 +205,34 @@ void ControlLink::run() {
     }
 }
 
+bool ControlLink::transmit() {
+    spi_transaction_t transaction = {};
+    transaction.length = FRAME_LEN * 8;
+    transaction.tx_buffer = txFrame;
+    transaction.rx_buffer = rxFrame;
+    esp_err_t err = spi_device_transmit(device, &transaction);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "spi_device_transmit failed: %s", esp_err_to_name(err));
+        return false;
+    }
+    return true;
+}
+
 // Runs the push state machine over the real SPI; the caller holds the bus
-struct SpiOtaPort : OtaPort {
-        SpiOtaPort(spi_device_handle_t device, SemaphoreHandle_t ready, gpio_num_t handshake, const esp_partition_t* image,
-                   uint8_t* txFrame, uint8_t* rxFrame)
-            : device(device), ready(ready), handshake(handshake), image(image), txFrame(txFrame), rxFrame(rxFrame) {}
+struct ControlLink::SpiOtaPort : OtaPort {
+        SpiOtaPort(ControlLink& link, const esp_partition_t* image) : link(link), image(image) {}
 
         bool exchange(const uint8_t* tx, uint8_t* rx) override {
             // Like waitForControlBoard, but gives up on timeout instead of looping
-            if (xSemaphoreTake(ready, pdMS_TO_TICKS(HANDSHAKE_TIMEOUT_MS)) != pdTRUE && gpio_get_level(handshake) != 1) {
+            if (xSemaphoreTake(link.ready, pdMS_TO_TICKS(HANDSHAKE_TIMEOUT_MS)) != pdTRUE &&
+                gpio_get_level(link.pins.handshake) != 1) {
                 return false;
             }
-            memcpy(txFrame, tx, FRAME_LEN); // the caller's buffers may not be DMA-capable
-            spi_transaction_t transaction = {};
-            transaction.length = FRAME_LEN * 8;
-            transaction.tx_buffer = txFrame;
-            transaction.rx_buffer = rxFrame;
-            esp_err_t err = spi_device_transmit(device, &transaction);
-            if (err != ESP_OK) {
-                ESP_LOGE(TAG, "spi_device_transmit failed: %s", esp_err_to_name(err));
+            memcpy(link.txFrame, tx, FRAME_LEN); // the caller's buffers may not be DMA-capable
+            if (!link.transmit()) {
                 return false;
             }
-            memcpy(rx, rxFrame, FRAME_LEN);
+            memcpy(rx, link.rxFrame, FRAME_LEN);
             return true;
         }
 
@@ -251,12 +248,8 @@ struct SpiOtaPort : OtaPort {
         }
 
     private:
-        spi_device_handle_t device;
-        SemaphoreHandle_t ready;
-        gpio_num_t handshake;
+        ControlLink& link;
         const esp_partition_t* image;
-        uint8_t* txFrame;
-        uint8_t* rxFrame;
 };
 
 ota_result_t ControlLink::pushImage(const esp_partition_t* image, uint32_t size, uint32_t crc) {
@@ -265,9 +258,7 @@ ota_result_t ControlLink::pushImage(const esp_partition_t* image, uint32_t size,
         ESP_LOGE(TAG, "pushImage: bus not available");
         return OTA_FAILED;
     }
-    // Drop a handshake edge left over from before the push
-    xSemaphoreTake(ready, 0);
-    SpiOtaPort port(device, ready, pins.handshake, image, txFrame, rxFrame);
+    SpiOtaPort port(*this, image);
     ota_result_t result = ::pushImage(port, size, crc);
     xSemaphoreGive(bus);
     return result;

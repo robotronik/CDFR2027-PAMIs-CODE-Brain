@@ -58,10 +58,8 @@ void encodeSetServo(uint8_t* frame, uint8_t seq, uint8_t id, uint8_t angleDeg);
 bool decodeReply(const uint8_t* frame, reply_t* reply);
 
 // Reply from OTA_BEGIN until the Control reboots: bytes 3..15 carry position and size instead of a pose
+// Status, flags and seq are in the reply_t decodeReply gives for the same frame
 struct ota_reply_t {
-        uint8_t status;
-        uint8_t flags;
-        uint8_t seq;
         uint32_t position;
         uint32_t size;
 };

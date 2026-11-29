@@ -263,6 +263,15 @@ static int testResendAfterDrop() {
     return 0;
 }
 
+static int testResendLastChunk() {
+    std::vector<uint8_t> image = makeImage();
+    SimControl sim(image);
+    sim.dropChunkAt = image.size() - 8; // only END's reply reports the gap
+    CHECK(push(sim) == OTA_UPDATED);
+    CHECK(bootedImageIs(sim, image));
+    return 0;
+}
+
 static int testLostEndAck() {
     std::vector<uint8_t> image = makeImage();
     SimControl sim(image);
@@ -353,7 +362,7 @@ int main() {
     const uint8_t catalogue[] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
     CHECK(crc32(catalogue, 9) == 0xCBF43926); // CRC-32/ISO-HDLC check value
 
-    int failed = testClean() + testCorruptedBothWays() + testResendAfterDrop() + testLostEndAck() + testEndTimeout() + testLongPush() + testCrcMismatch() +
+    int failed = testClean() + testCorruptedBothWays() + testResendAfterDrop() + testResendLastChunk() + testLostEndAck() + testEndTimeout() + testLongPush() + testCrcMismatch() +
                  testRollback() + testOldFirmware() + testNoHandshake() + testRefuseBadImage() +
                  testResultNames();
     if (failed) {

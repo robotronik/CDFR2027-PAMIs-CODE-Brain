@@ -98,10 +98,8 @@ void encodeOtaConfirm(uint8_t* frame, uint8_t seq, uint32_t crc, uint32_t size) 
 }
 
 bool decodeOtaReply(const uint8_t* frame, ota_reply_t* reply) {
-    if (frame[0] != MAGIC) {
-        return false;
-    }
-    if (crc8(frame, FRAME_LEN - 1) != frame[FRAME_LEN - 1]) {
+    reply_t common;
+    if (!decodeReply(frame, &common)) {
         return false;
     }
     for (int i = 11; i < FRAME_LEN - 1; i++) {
@@ -109,9 +107,6 @@ bool decodeOtaReply(const uint8_t* frame, ota_reply_t* reply) {
             return false;
         }
     }
-    reply->status = frame[1] & STATUS_MASK;
-    reply->flags = frame[1] & ~STATUS_MASK;
-    reply->seq = frame[2];
     memcpy(&reply->position, &frame[3], 4);
     memcpy(&reply->size, &frame[7], 4);
     return true;

@@ -42,6 +42,8 @@ class ControlLink {
         static void onHandshake(void* self);
         void run();
         void waitForControlBoard();
+        bool transmit(); // txFrame out, rxFrame in
+        struct SpiOtaPort;
 
         control_link_pins_t pins;
         spi_device_handle_t device = nullptr;

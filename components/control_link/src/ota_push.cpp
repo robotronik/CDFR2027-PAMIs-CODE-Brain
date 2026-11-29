@@ -106,15 +106,15 @@ ota_result_t pushImage(OtaPort& port, uint32_t size, uint32_t crc) {
                     largest = ota.position;
                     since = port.nowMs();
                 }
-                if (ota.seq != SEQ_OTA_END) {
+                if (reply.seq != SEQ_OTA_END) {
                     next = (ota.position == sent) ? sent + 8 : ota.position;
                 } else if (ota.position < size) {
                     next = ota.position;
-                } else if (ota.status == STATUS_ACK) {
+                } else if (reply.status == STATUS_ACK) {
                     accepted = true;
                     phase = PHASE_CONFIRM;
                     since = port.nowMs();
-                } else if (ota.status == STATUS_BAD_ARGUMENT) {
+                } else if (reply.status == STATUS_BAD_ARGUMENT) {
                     return OTA_FAILED; // CRC mismatch
                 }
             }
