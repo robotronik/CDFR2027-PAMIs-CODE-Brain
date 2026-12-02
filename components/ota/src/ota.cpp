@@ -20,14 +20,14 @@
 
 static const char* TAG = "ota";
 
-static const int BEGIN_TRIES = 10;
-static const int BEGIN_RETRY_MS = 1000;
+static constexpr int BEGIN_TRIES = 10;
+static constexpr int BEGIN_RETRY_MS = 1000;
 
 static bool sameImage(const esp_app_desc_t& a, const esp_app_desc_t& b) {
     return memcmp(a.app_elf_sha256, b.app_elf_sha256, sizeof(a.app_elf_sha256)) == 0;
 }
 
-// nullptr when the server stays unreachable
+// Returns nullptr when the server stays unreachable
 static esp_https_ota_handle_t beginDownload() {
     esp_http_client_config_t http = {};
     http.url = CONFIG_OTA_SERVER_URL "/brain.bin";
@@ -45,122 +45,192 @@ static esp_https_ota_handle_t beginDownload() {
     return nullptr;
 }
 
-// Downloads the image if it differs from the running one. Restarts after a full download.
-static ota_result_t updateBrain(esp_https_ota_handle_t handle, bool validated) {
-    ota_result_t result = OTA_FAILED;
-    esp_app_desc_t offered;
+// True if the bootloader already rolled back from this image
+static bool wasRolledBack(const esp_app_desc_t& image) {
+    const esp_partition_t* invalidPart = esp_ota_get_last_invalid_partition();
     esp_app_desc_t invalid;
-    const esp_partition_t* lastInvalid = esp_ota_get_last_invalid_partition();
-    if (validated) {
-        result = OTA_UPDATED;
-    } else if (esp_https_ota_get_img_desc(handle, &offered) != ESP_OK) {
-        // result stays failed
-    } else if (sameImage(offered, *esp_app_get_description())) {
-        result = OTA_SAME;
-    } else if (lastInvalid != nullptr && esp_ota_get_partition_description(lastInvalid, &invalid) == ESP_OK &&
-               sameImage(offered, invalid)) {
-        result = OTA_ROLLED_BACK;
-    } else {
-        esp_err_t err = ESP_OK;
-        do {
-            err = esp_https_ota_perform(handle);
-        } while (err == ESP_ERR_HTTPS_OTA_IN_PROGRESS);
-        if (err == ESP_OK) {
-            err = esp_https_ota_finish(handle); // frees the handle, even on error
-            if (err == ESP_OK) {
-                ESP_LOGI(TAG, "new image downloaded, restarting");
-                esp_restart();
-            }
-            ESP_LOGE(TAG, "finish failed: %s", esp_err_to_name(err));
-        } else {
-            ESP_LOGE(TAG, "download failed: %s", esp_err_to_name(err));
-            esp_https_ota_abort(handle);
-        }
-        return OTA_FAILED;
+    if (invalidPart == nullptr || esp_ota_get_partition_description(invalidPart, &invalid) != ESP_OK) {
+        return false;
     }
-    esp_https_ota_abort(handle);
-    return result;
+    return sameImage(image, invalid);
 }
 
-// CRC32 and size of the served control.bin, from the "<crc> <size>" line ota-serve.sh writes to control.crc
-static bool fetchControlId(uint32_t* crc, uint32_t* size) {
+// Installs the served image if it is new, then restarts. Always consumes the handle.
+static ota_result_t updateBrain(esp_https_ota_handle_t handle, bool validated) {
+    if (validated) { // this boot is the update
+        esp_https_ota_abort(handle);
+        return OTA_UPDATED;
+    }
+    esp_app_desc_t offered;
+    if (esp_https_ota_get_img_desc(handle, &offered) != ESP_OK) {
+        esp_https_ota_abort(handle);
+        return OTA_FAILED;
+    }
+    if (sameImage(offered, *esp_app_get_description())) {
+        esp_https_ota_abort(handle);
+        return OTA_SAME;
+    }
+    if (wasRolledBack(offered)) {
+        esp_https_ota_abort(handle);
+        return OTA_ROLLED_BACK;
+    }
+
+    esp_err_t err = esp_https_ota_perform(handle);
+    while (err == ESP_ERR_HTTPS_OTA_IN_PROGRESS) {
+        err = esp_https_ota_perform(handle);
+    }
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "download failed: %s", esp_err_to_name(err));
+        esp_https_ota_abort(handle);
+        return OTA_FAILED;
+    }
+    err = esp_https_ota_finish(handle); // frees the handle, even on error
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "finish failed: %s", esp_err_to_name(err));
+        return OTA_FAILED;
+    }
+    ESP_LOGI(TAG, "new image downloaded, restarting");
+    esp_restart();
+}
+
+// Opens a GET request. Returns nullptr unless the server answers 200; *length is the Content-Length.
+static esp_http_client_handle_t httpGet(const char* url, int64_t* length) {
     esp_http_client_config_t http = {};
-    http.url = CONFIG_OTA_SERVER_URL "/control.crc";
+    http.url = url;
     esp_http_client_handle_t client = esp_http_client_init(&http);
+    if (client == nullptr) {
+        return nullptr;
+    }
+    if (esp_http_client_open(client, 0) != ESP_OK) {
+        ESP_LOGE(TAG, "cannot reach %s", url);
+        esp_http_client_cleanup(client);
+        return nullptr;
+    }
+    *length = esp_http_client_fetch_headers(client);
+    int status = esp_http_client_get_status_code(client);
+    if (status != 200) {
+        ESP_LOGE(TAG, "%s: HTTP %d", url, status);
+        esp_http_client_cleanup(client);
+        return nullptr;
+    }
+    return client;
+}
+
+// Reads control.crc, the "<crc> <size>" line ota-serve.sh writes for control.bin
+static bool fetchControlId(uint32_t* crc, uint32_t* size) {
+    int64_t length = 0;
+    esp_http_client_handle_t client = httpGet(CONFIG_OTA_SERVER_URL "/control.crc", &length);
     if (client == nullptr) {
         return false;
     }
     char text[32] = {};
-    bool ok = esp_http_client_open(client, 0) == ESP_OK && esp_http_client_fetch_headers(client) > 0 &&
-              esp_http_client_get_status_code(client) == 200 &&
-              esp_http_client_read(client, text, sizeof(text) - 1) > 0 &&
-              sscanf(text, "%" SCNu32 " %" SCNu32, crc, size) == 2;
+    int n = esp_http_client_read(client, text, sizeof(text) - 1);
     esp_http_client_cleanup(client);
-    return ok;
+    return n > 0 && sscanf(text, "%" SCNu32 " %" SCNu32, crc, size) == 2;
 }
 
-// Downloads control.bin into the control partition. False unless it has the size and CRC from control.crc.
-static bool downloadControl(const esp_partition_t* part, uint32_t size, uint32_t crc) {
-    if (size == 0 || size > part->size) { // checked before any erase
-        ESP_LOGE(TAG, "control.bin refused: size %lu", (unsigned long)size);
+// Writes the HTTP body (size bytes) into part. *crc is the CRC32 of what was written.
+static bool copyToFlash(esp_http_client_handle_t client, const esp_partition_t* part, uint32_t size, uint32_t* crc) {
+    uint32_t eraseSize = (size + part->erase_size - 1) / part->erase_size * part->erase_size;
+    if (esp_partition_erase_range(part, 0, eraseSize) != ESP_OK) {
         return false;
     }
-    esp_http_client_config_t http = {};
-    http.url = CONFIG_OTA_SERVER_URL "/control.bin";
-    esp_http_client_handle_t client = esp_http_client_init(&http);
+    *crc = 0;
+    uint32_t done = 0;
+    uint8_t buf[1024];
+    while (done < size) {
+        int n = esp_http_client_read(client, (char*)buf, sizeof(buf));
+        if (n <= 0 || done + n > size) {
+            return false;
+        }
+        if (esp_partition_write(part, done, buf, n) != ESP_OK) {
+            return false;
+        }
+        *crc = esp_rom_crc32_le(*crc, buf, n);
+        done += n;
+    }
+    return true;
+}
+
+// Downloads control.bin into the control partition. False unless it has the expected size and CRC.
+static bool downloadControl(const esp_partition_t* part, uint32_t size, uint32_t crc) {
+    if (size == 0 || size > part->size) {
+        ESP_LOGE(TAG, "control.bin refused: size %" PRIu32, size);
+        return false;
+    }
+    int64_t length = 0;
+    esp_http_client_handle_t client = httpGet(CONFIG_OTA_SERVER_URL "/control.bin", &length);
     if (client == nullptr) {
         return false;
     }
-    bool ok = esp_http_client_open(client, 0) == ESP_OK && esp_http_client_fetch_headers(client) == size &&
-              esp_http_client_get_status_code(client) == 200 &&
-              esp_partition_erase_range(part, 0, (size + part->erase_size - 1) / part->erase_size * part->erase_size) ==
-                  ESP_OK;
-    uint32_t got = 0;
-    uint32_t done = 0;
-    uint8_t buf[1024];
-    while (ok && done < size) {
-        int n = esp_http_client_read(client, (char*)buf, sizeof(buf));
-        ok = n > 0 && done + n <= size && esp_partition_write(part, done, buf, n) == ESP_OK;
-        if (ok) {
-            got = esp_rom_crc32_le(got, buf, n);
-            done += n;
-        }
-    }
+    uint32_t written = 0;
+    bool ok = length == size && copyToFlash(client, part, size, &written);
     esp_http_client_cleanup(client);
-    if (!ok || got != crc) {
-        ESP_LOGE(TAG, "control.bin download failed at %lu of %lu", (unsigned long)done, (unsigned long)size);
+    if (!ok || written != crc) {
+        ESP_LOGE(TAG, "control.bin download failed");
         return false;
     }
     return true;
 }
 
-// Pushes the served Control image unless it is the one already pushed (CRC and size kept in NVS)
-static ota_result_t updateControl(ControlLink& link) {
-    const esp_partition_t* part =
-        esp_partition_find_first(ESP_PARTITION_TYPE_DATA, (esp_partition_subtype_t)0x40, "control");
-    uint32_t crc = 0;
-    uint32_t size = 0;
-    if (part == nullptr || !fetchControlId(&crc, &size)) {
-        ESP_LOGE(TAG, "no control partition or no control.crc");
-        return OTA_FAILED;
-    }
+// The CRC and size of the last image pushed to the Control are kept in NVS, so it is not pushed again every boot
+static bool alreadyPushed(uint32_t crc, uint32_t size) {
     nvs_handle_t nvs;
+    if (nvs_open("ota", NVS_READONLY, &nvs) != ESP_OK) {
+        return false;
+    }
     uint32_t oldCrc = 0;
     uint32_t oldSize = 0;
-    bool open = nvs_open("ota", NVS_READWRITE, &nvs) == ESP_OK;
-    bool known =
-        open && nvs_get_u32(nvs, "ctl_crc", &oldCrc) == ESP_OK && nvs_get_u32(nvs, "ctl_size", &oldSize) == ESP_OK;
-    ota_result_t result = OTA_SAME;
-    if (!known || oldCrc != crc || oldSize != size) {
-        result = downloadControl(part, size, crc) ? link.pushImage(part, size, crc) : OTA_FAILED;
-        if (open && result != OTA_FAILED &&
-            (nvs_set_u32(nvs, "ctl_crc", crc) != ESP_OK || nvs_set_u32(nvs, "ctl_size", size) != ESP_OK ||
-             nvs_commit(nvs) != ESP_OK)) {
-            ESP_LOGE(TAG, "cannot save the control image CRC");
-        }
+    esp_err_t err = nvs_get_u32(nvs, "ctl_crc", &oldCrc);
+    if (err == ESP_OK) {
+        err = nvs_get_u32(nvs, "ctl_size", &oldSize);
     }
-    if (open) {
-        nvs_close(nvs);
+    nvs_close(nvs);
+    return err == ESP_OK && oldCrc == crc && oldSize == size;
+}
+
+static void savePushed(uint32_t crc, uint32_t size) {
+    nvs_handle_t nvs;
+    esp_err_t err = nvs_open("ota", NVS_READWRITE, &nvs);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "cannot save the control image CRC: %s", esp_err_to_name(err));
+        return;
+    }
+    err = nvs_set_u32(nvs, "ctl_crc", crc);
+    if (err == ESP_OK) {
+        err = nvs_set_u32(nvs, "ctl_size", size);
+    }
+    if (err == ESP_OK) {
+        err = nvs_commit(nvs);
+    }
+    nvs_close(nvs);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "cannot save the control image CRC: %s", esp_err_to_name(err));
+    }
+}
+
+static ota_result_t updateControl(ControlLink& link) {
+    const esp_partition_t* part =
+        esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, "control");
+    if (part == nullptr) {
+        ESP_LOGE(TAG, "no control partition");
+        return OTA_FAILED;
+    }
+    uint32_t crc = 0;
+    uint32_t size = 0;
+    if (!fetchControlId(&crc, &size)) {
+        ESP_LOGE(TAG, "cannot read control.crc");
+        return OTA_FAILED;
+    }
+    if (alreadyPushed(crc, size)) {
+        return OTA_SAME;
+    }
+    if (!downloadControl(part, size, crc)) {
+        return OTA_FAILED;
+    }
+    ota_result_t result = link.pushImage(part, size, crc);
+    if (result != OTA_FAILED) {
+        savePushed(crc, size);
     }
     return result;
 }
@@ -198,13 +268,13 @@ static void otaTask(void* arg) {
     }
 
     esp_https_ota_handle_t handle = beginDownload();
-    if (handle != nullptr) {
-        ota_result_t brain = updateBrain(handle, validated);
-        ota_result_t control = updateControl(*(ControlLink*)arg);
-        report(brain, control);
-    } else {
+    if (handle == nullptr) {
         ESP_LOGW(TAG, "no server, OTA skipped");
+        vTaskDelete(nullptr);
     }
+    ota_result_t brain = updateBrain(handle, validated);
+    ota_result_t control = updateControl(*(ControlLink*)arg);
+    report(brain, control);
     vTaskDelete(nullptr);
 }
 
