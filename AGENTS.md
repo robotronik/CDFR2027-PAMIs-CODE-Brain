@@ -11,7 +11,10 @@ ESP32-S3, C++, ESP-IDF v6.0. It is the SPI master to the ControlBoard
 idf.py build
 idf.py -p /dev/ttyACM0 flash monitor
 cmake -S tests -B tests/build && cmake --build tests/build && ctest --test-dir tests/build   # host tests
+./tests/build/test_ota_push              # one test binary, with GoogleTest's per-suite output
 ```
+
+Host tests use GoogleTest: the installed one, else `tests/cmake/dependencies.cmake` downloads it.
 
 ## Architecture
 

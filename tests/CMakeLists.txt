@@ -1,17 +1,20 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.24)
 project(brain_tests CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 enable_testing()
+include(cmake/dependencies.cmake)
+include(GoogleTest)
 
-# protocol.cpp has no IDF includes, so it builds on the host
+# protocol.cpp and ota_push.cpp have no IDF includes, so they build on the host
 add_executable(test_protocol test_protocol.cpp ../components/control_link/src/protocol.cpp)
 target_include_directories(test_protocol PRIVATE ../components/control_link/include)
-add_test(NAME protocol COMMAND test_protocol)
+target_link_libraries(test_protocol GTest::gtest_main)
+gtest_discover_tests(test_protocol)
 
 add_executable(test_ota_push test_ota_push.cpp ../components/control_link/src/protocol.cpp
                              ../components/control_link/src/ota_push.cpp)
 target_include_directories(test_ota_push PRIVATE ../components/control_link/include)
-add_test(NAME ota_push COMMAND test_ota_push)
+target_link_libraries(test_ota_push GTest::gtest_main)
 # A missing timeout in pushImage shows up as a hang
-set_tests_properties(ota_push PROPERTIES TIMEOUT 10)
+gtest_discover_tests(test_ota_push PROPERTIES TIMEOUT 10)

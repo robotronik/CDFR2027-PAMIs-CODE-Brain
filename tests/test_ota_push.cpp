@@ -1,15 +1,10 @@
 #include "control_link/ota_push.hpp"
 #include "control_link/protocol.hpp"
 
-#include <cstdio>
+#include <gtest/gtest.h>
+
 #include <cstring>
 #include <vector>
-
-#define CHECK(cond)                                                     \
-    if (!(cond)) {                                                      \
-        printf("%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, #cond); \
-        return 1;                                                       \
-    }
 
 // CRC-32/ISO-HDLC, what the ROM's crc32_le chained from 0 gives
 static uint32_t crc32(const uint8_t* bytes, uint32_t len) {
@@ -233,141 +228,119 @@ static bool bootedImageIs(const SimControl& sim, const std::vector<uint8_t>& ima
     return memcmp(sim.slots[sim.booted].data(), image.data(), image.size()) == 0;
 }
 
-static int testClean() {
-    std::vector<uint8_t> image = makeImage();
-    SimControl sim(image);
-    CHECK(push(sim) == OTA_UPDATED);
-    CHECK(sim.booted == 1);
-    CHECK(bootedImageIs(sim, image));
-    CHECK(sim.state == STATE_VALID);
-    return 0;
+TEST(SimCrc32, MatchesIsoHdlcCheckValue) {
+    const uint8_t catalogue[] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
+    EXPECT_EQ(crc32(catalogue, 9), 0xCBF43926u);
 }
 
-static int testCorruptedBothWays() {
+TEST(OtaPush, Clean) {
+    std::vector<uint8_t> image = makeImage();
+    SimControl sim(image);
+    EXPECT_EQ(push(sim), OTA_UPDATED);
+    EXPECT_EQ(sim.booted, 1);
+    EXPECT_TRUE(bootedImageIs(sim, image));
+    EXPECT_EQ(sim.state, STATE_VALID);
+}
+
+TEST(OtaPush, SurvivesCorruptedFramesBothWays) {
     std::vector<uint8_t> image = makeImage();
     SimControl sim(image);
     sim.corruptTxEvery = 37;
     sim.corruptRxEvery = 41;
-    CHECK(push(sim) == OTA_UPDATED);
-    CHECK(bootedImageIs(sim, image));
-    return 0;
+    EXPECT_EQ(push(sim), OTA_UPDATED);
+    EXPECT_TRUE(bootedImageIs(sim, image));
 }
 
-static int testResendAfterDrop() {
+TEST(OtaPush, ResendsADroppedChunkRightAway) {
     std::vector<uint8_t> image = makeImage();
     SimControl sim(image);
     sim.dropChunkAt = 800;
-    CHECK(push(sim) == OTA_UPDATED);
-    CHECK(bootedImageIs(sim, image));
-    CHECK(sim.exchanges < 1100); // resent right away, not after END reports the gap
-    return 0;
+    EXPECT_EQ(push(sim), OTA_UPDATED);
+    EXPECT_TRUE(bootedImageIs(sim, image));
+    EXPECT_LT(sim.exchanges, 1100); // not only once END reports the gap
 }
 
-static int testResendLastChunk() {
+TEST(OtaPush, ResendsTheLastChunk) {
     std::vector<uint8_t> image = makeImage();
     SimControl sim(image);
     sim.dropChunkAt = image.size() - 8; // only END's reply reports the gap
-    CHECK(push(sim) == OTA_UPDATED);
-    CHECK(bootedImageIs(sim, image));
-    return 0;
+    EXPECT_EQ(push(sim), OTA_UPDATED);
+    EXPECT_TRUE(bootedImageIs(sim, image));
 }
 
-static int testLostEndAck() {
+TEST(OtaPush, RecoversFromALostEndAck) {
     std::vector<uint8_t> image = makeImage();
     SimControl sim(image);
     sim.loseEndAck = true;
-    CHECK(push(sim) == OTA_UPDATED);
-    CHECK(bootedImageIs(sim, image));
-    CHECK(sim.state == STATE_VALID);
-    return 0;
+    EXPECT_EQ(push(sim), OTA_UPDATED);
+    EXPECT_TRUE(bootedImageIs(sim, image));
+    EXPECT_EQ(sim.state, STATE_VALID);
 }
 
-static int testEndTimeout() {
+// A real 140 KB push takes far longer than the 2 s no-growth timeout
+TEST(OtaPush, LongPushOutlivesTheDataTimeout) {
+    std::vector<uint8_t> image = makeImage();
+    SimControl sim(image);
+    sim.msPerExchange = 5;
+    EXPECT_EQ(push(sim), OTA_UPDATED);
+    EXPECT_GT(sim.clock, 5000u);
+    EXPECT_TRUE(bootedImageIs(sim, image));
+}
+
+TEST(OtaPush, ReportsARollback) {
+    std::vector<uint8_t> image = makeImage();
+    SimControl sim(image);
+    sim.newImageCrashes = true;
+    EXPECT_EQ(push(sim), OTA_ROLLED_BACK);
+    EXPECT_EQ(sim.booted, 0);
+}
+
+TEST(OtaPushFails, WhenTheControlNeverBootsAfterEnd) {
     std::vector<uint8_t> image = makeImage();
     SimControl sim(image);
     sim.loseEndAck = true;
     sim.neverBootsAfterEnd = true;
-    CHECK(push(sim) == OTA_FAILED);
-    CHECK(sim.clock <= 12500);
-    return 0;
+    EXPECT_EQ(push(sim), OTA_FAILED);
+    EXPECT_LE(sim.clock, 12500u);
 }
 
-// A real 140 KB push takes far longer than the 2 s no-growth timeout
-static int testLongPush() {
-    std::vector<uint8_t> image = makeImage();
-    SimControl sim(image);
-    sim.msPerExchange = 5;
-    CHECK(push(sim) == OTA_UPDATED);
-    CHECK(sim.clock > 5000);
-    CHECK(bootedImageIs(sim, image));
-    return 0;
-}
-
-static int testCrcMismatch() {
+TEST(OtaPushFails, OnCrcMismatch) {
     std::vector<uint8_t> image = makeImage();
     SimControl sim(image);
     sim.corruptFlashAt = 100;
-    CHECK(push(sim) == OTA_FAILED);
-    CHECK(sim.boots == 0);
-    return 0;
+    EXPECT_EQ(push(sim), OTA_FAILED);
+    EXPECT_EQ(sim.boots, 0);
 }
 
-static int testRollback() {
-    std::vector<uint8_t> image = makeImage();
-    SimControl sim(image);
-    sim.newImageCrashes = true;
-    CHECK(push(sim) == OTA_ROLLED_BACK);
-    CHECK(sim.booted == 0);
-    return 0;
-}
-
-static int testOldFirmware() {
+TEST(OtaPushFails, OnOldControlFirmware) {
     std::vector<uint8_t> image = makeImage();
     SimControl sim(image);
     sim.oldFirmware = true;
-    CHECK(push(sim) == OTA_FAILED);
-    CHECK(sim.clock <= 2500);
-    return 0;
+    EXPECT_EQ(push(sim), OTA_FAILED);
+    EXPECT_LE(sim.clock, 2500u);
 }
 
-static int testNoHandshake() {
+TEST(OtaPushFails, WithoutHandshake) {
     std::vector<uint8_t> image = makeImage();
     SimControl sim(image);
     sim.noHandshake = true;
-    CHECK(push(sim) == OTA_FAILED);
-    CHECK(sim.clock <= 2500);
-    return 0;
+    EXPECT_EQ(push(sim), OTA_FAILED);
+    EXPECT_LE(sim.clock, 2500u);
 }
 
-static int testRefuseBadImage() {
+TEST(OtaPushFails, OnABadImageBeforeAnyExchange) {
     std::vector<uint8_t> image = makeImage();
     SimControl sim(image);
-    CHECK(pushImage(sim, 0, 0) == OTA_FAILED);
-    CHECK(pushImage(sim, 12, 0) == OTA_FAILED);
+    EXPECT_EQ(pushImage(sim, 0, 0), OTA_FAILED);
+    EXPECT_EQ(pushImage(sim, 12, 0), OTA_FAILED);
     image[0] = 0x00;
-    CHECK(push(sim) == OTA_FAILED);
-    CHECK(sim.exchanges == 0);
-    return 0;
+    EXPECT_EQ(push(sim), OTA_FAILED);
+    EXPECT_EQ(sim.exchanges, 0);
 }
 
-static int testResultNames() {
-    CHECK(strcmp(otaResultName(OTA_SAME), "same") == 0);
-    CHECK(strcmp(otaResultName(OTA_UPDATED), "updated") == 0);
-    CHECK(strcmp(otaResultName(OTA_ROLLED_BACK), "rolled-back") == 0);
-    CHECK(strcmp(otaResultName(OTA_FAILED), "failed") == 0);
-    return 0;
-}
-
-int main() {
-    const uint8_t catalogue[] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
-    CHECK(crc32(catalogue, 9) == 0xCBF43926); // CRC-32/ISO-HDLC check value
-
-    int failed = testClean() + testCorruptedBothWays() + testResendAfterDrop() + testResendLastChunk() + testLostEndAck() + testEndTimeout() + testLongPush() + testCrcMismatch() +
-                 testRollback() + testOldFirmware() + testNoHandshake() + testRefuseBadImage() +
-                 testResultNames();
-    if (failed) {
-        return 1;
-    }
-    printf("ok\n");
-    return 0;
+TEST(OtaResultName, MatchesTheReportNames) {
+    EXPECT_STREQ(otaResultName(OTA_SAME), "same");
+    EXPECT_STREQ(otaResultName(OTA_UPDATED), "updated");
+    EXPECT_STREQ(otaResultName(OTA_ROLLED_BACK), "rolled-back");
+    EXPECT_STREQ(otaResultName(OTA_FAILED), "failed");
 }
