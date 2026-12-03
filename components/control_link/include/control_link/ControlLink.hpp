@@ -44,6 +44,7 @@ class ControlLink {
         void waitForControlBoard();
         bool handshakeReady(); // waits up to HANDSHAKE_TIMEOUT_MS
         bool transmit();       // txFrame out, rxFrame in
+        void handleReply(uint8_t seq, bool first);
         struct SpiOtaPort;
 
         control_link_pins_t pins;

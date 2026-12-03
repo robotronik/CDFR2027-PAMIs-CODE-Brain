@@ -150,6 +150,49 @@ void ControlLink::waitForControlBoard() {
     }
 }
 
+static void encodeCommand(uint8_t* frame, uint8_t seq, const command_t& command) {
+    switch (command.opcode) {
+    case OP_STOP:
+        encodeStop(frame, seq);
+        break;
+    case OP_TARGET_POS:
+        encodeTargetPos(frame, seq, command.x, command.y, command.theta);
+        break;
+    case OP_SET_SERVO:
+        encodeSetServo(frame, seq, command.servoId, command.angleDeg);
+        break;
+    default:
+        encodeNop(frame, seq);
+        break;
+    }
+}
+
+// Checks the reply in rxFrame and publishes it. seq: the request just sent; first: no earlier request to answer
+void ControlLink::handleReply(uint8_t seq, bool first) {
+    reply_t reply;
+    if (!decodeReply(rxFrame, &reply)) {
+        ESP_LOGW(TAG, "bad reply (magic 0x%02x)", rxFrame[0]);
+        return;
+    }
+    if (!first) {
+        // Replies run one exchange behind: they echo the previous request's seq
+        if (reply.seq != (uint8_t)(seq - 1)) {
+            ESP_LOGW(TAG, "reply seq %u, expected %u", reply.seq, (uint8_t)(seq - 1));
+        }
+        // shortcut: a rejected command is only logged, not retried; add retries if commands get lost
+        if (reply.status != STATUS_ACK) {
+            ESP_LOGW(TAG, "ControlBoard rejected seq %u: status %u", reply.seq, reply.status);
+        }
+    }
+    xQueueOverwrite(lastReply, &reply);
+    ESP_LOGI(TAG, "status %u flags%s%s%s x %.1f mm y %.1f mm theta %.3f rad",
+             reply.status,
+             (reply.flags & FLAG_RESTARTED) ? " RESTARTED" : "",
+             (reply.flags & FLAG_ODOMETRY_NOT_READY) ? " ODOMETRY_NOT_READY" : "",
+             (reply.flags & FLAG_BATTERY_LOW) ? " BATTERY_LOW" : "",
+             reply.x, reply.y, reply.theta);
+}
+
 void ControlLink::run() {
     uint8_t seq = 0;
     bool first = true;
@@ -159,46 +202,13 @@ void ControlLink::run() {
         if (xQueueReceive(commands, &command, pdMS_TO_TICKS(EXCHANGE_PERIOD_MS)) != pdTRUE) {
             command.opcode = OP_NOP;
         }
-        // Held until the exchange is done, so pushImage never interleaves with it
+
+        // Held until the reply is read, so pushImage never interleaves with the exchange
         xSemaphoreTake(bus, portMAX_DELAY);
         waitForControlBoard();
-
-        switch (command.opcode) {
-        case OP_STOP:
-            encodeStop(txFrame, seq);
-            break;
-        case OP_TARGET_POS:
-            encodeTargetPos(txFrame, seq, command.x, command.y, command.theta);
-            break;
-        case OP_SET_SERVO:
-            encodeSetServo(txFrame, seq, command.servoId, command.angleDeg);
-            break;
-        default:
-            encodeNop(txFrame, seq);
-            break;
-        }
-
+        encodeCommand(txFrame, seq, command);
         if (transmit()) {
-            reply_t reply;
-            if (!decodeReply(rxFrame, &reply)) {
-                ESP_LOGW(TAG, "bad reply (magic 0x%02x)", rxFrame[0]);
-            } else {
-                // Replies run one exchange behind: they echo the previous request's seq
-                if (!first && reply.seq != (uint8_t)(seq - 1)) {
-                    ESP_LOGW(TAG, "reply seq %u, expected %u", reply.seq, (uint8_t)(seq - 1));
-                }
-                // shortcut: a rejected command is only logged, not retried; add retries if commands get lost
-                if (!first && reply.status != STATUS_ACK) {
-                    ESP_LOGW(TAG, "ControlBoard rejected seq %u: status %u", reply.seq, reply.status);
-                }
-                xQueueOverwrite(lastReply, &reply);
-                ESP_LOGI(TAG, "status %u flags%s%s%s x %.1f mm y %.1f mm theta %.3f rad",
-                         reply.status,
-                         (reply.flags & FLAG_RESTARTED) ? " RESTARTED" : "",
-                         (reply.flags & FLAG_ODOMETRY_NOT_READY) ? " ODOMETRY_NOT_READY" : "",
-                         (reply.flags & FLAG_BATTERY_LOW) ? " BATTERY_LOW" : "",
-                         reply.x, reply.y, reply.theta);
-            }
+            handleReply(seq, first);
             first = false;
             seq++;
         }
