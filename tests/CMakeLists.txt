@@ -23,3 +23,10 @@ add_executable(test_shared test_shared.cpp)
 target_include_directories(test_shared PRIVATE ../components/pami/include)
 target_link_libraries(test_shared GTest::gtest_main)
 gtest_discover_tests(test_shared)
+
+# match.cpp and identity.cpp have no IDF includes either
+add_executable(test_logic test_match.cpp test_identity.cpp ../components/logic/src/match.cpp
+                          ../components/logic/src/identity.cpp)
+target_include_directories(test_logic PRIVATE ../components/logic/include ../components/pami/include)
+target_link_libraries(test_logic GTest::gtest_main)
+gtest_discover_tests(test_logic)
