@@ -1,9 +1,12 @@
 #include "board.hpp"
 #include "esp_log.h"
 #include "esp_mac.h"
+#include "lidar/lidar.hpp"
 #include "logic/Logic.hpp"
+#include "mast/mast.hpp"
 #include "nvs_flash.h"
 #include "ota/ota.hpp"
+#include "pathfinding/pathfinding.hpp"
 #include "wifi/wifi.hpp"
 
 static const char* TAG = "main";
@@ -33,6 +36,15 @@ extern "C" void app_main(void) {
 
     if (!startOta(controlLink)) {
         ESP_LOGE(TAG, "ota failed to start");
+    }
+    if (!startMast(pami)) {
+        ESP_LOGE(TAG, "mast failed to start");
+    }
+    if (!startLidar(pami)) {
+        ESP_LOGE(TAG, "lidar failed to start");
+    }
+    if (!startPathfinding(pami)) {
+        ESP_LOGE(TAG, "pathfinding failed to start");
     }
 
     uint8_t mac[6];

@@ -8,8 +8,6 @@ static const char* TAG = "logic";
 
 static constexpr int PERIOD_MS = 20;
 static constexpr int PRIORITY = 10; // above LidarTask and PathfindingTask, the other core 1 tasks
-// Older data is treated as absent (ControlBoard unplugged, LIDAR silent, mast Wi-Fi down)
-static constexpr std::chrono::milliseconds MAX_AGE{500};
 // shortcut: placeholder distance, tune it on the table (open question)
 static constexpr float STOP_DISTANCE_MM = 300;
 

@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 
+#include <chrono>
 #include <vector>
 
 #include "pami/Shared.hpp"
@@ -33,6 +34,10 @@ struct TableState {
         } opponents;
         Shared<std::vector<point_t>> gameObjects; // MastTask
 };
+
+// Default max age for Shared::get: older data is treated as absent (ControlBoard unplugged, LIDAR silent, mast Wi-Fi
+// down) and the PAMI goes on without it
+constexpr std::chrono::milliseconds MAX_AGE{500};
 
 // State the tasks share. One writer per field; only the logic commands the ControlBoard.
 struct Pami {
