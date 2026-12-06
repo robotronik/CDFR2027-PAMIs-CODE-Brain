@@ -26,12 +26,12 @@ struct trajectory_t {
 };
 
 struct TableState {
-        Shared<std::vector<point_t>> allies; // MastTask
+        Shared<std::vector<point_t>> allies; // mast_link
         struct {
-                Shared<std::vector<point_t>> fromLidar; // LidarTask
-                Shared<std::vector<point_t>> fromMast;  // MastTask
+                Shared<std::vector<point_t>> fromLidar; // lidar
+                Shared<std::vector<point_t>> fromMast;  // mast_link
         } opponents;
-        Shared<std::vector<point_t>> gameObjects; // MastTask
+        Shared<std::vector<point_t>> gameObjects; // mast_link
 };
 
 // Older data is treated as absent (ControlBoard unplugged, LIDAR silent, mast Wi-Fi down)
@@ -43,5 +43,5 @@ struct Pami {
         Shared<uint8_t> controlFlags; // ControlLink, FLAG_* of control_link/protocol.hpp
         TableState table;
         Shared<pose_t> goal;             // logic
-        Shared<trajectory_t> trajectory; // PathfindingTask
+        Shared<trajectory_t> trajectory; // pathfinding
 };

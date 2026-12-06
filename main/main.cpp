@@ -3,7 +3,7 @@
 #include "esp_mac.h"
 #include "lidar/lidar.hpp"
 #include "logic/Logic.hpp"
-#include "mast/mast.hpp"
+#include "mast_link/mast_link.hpp"
 #include "nvs_flash.h"
 #include "ota/ota.hpp"
 #include "pathfinding/pathfinding.hpp"
@@ -37,8 +37,8 @@ extern "C" void app_main(void) {
     if (!startOta(controlLink)) {
         ESP_LOGE(TAG, "ota failed to start");
     }
-    if (!startMast(pami)) {
-        ESP_LOGE(TAG, "mast failed to start");
+    if (!startMastLink(pami)) {
+        ESP_LOGE(TAG, "mast link failed to start");
     }
     if (!startLidar(pami)) {
         ESP_LOGE(TAG, "lidar failed to start");
