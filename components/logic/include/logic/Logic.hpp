@@ -2,7 +2,7 @@
 
 #include <chrono>
 
-#include "control_link/ControlLink.hpp"
+#include "controlLink/ControlLink.hpp"
 #include "logic/identity.hpp"
 #include "logic/match.hpp"
 #include "pami/Pami.hpp"

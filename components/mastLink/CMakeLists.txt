@@ -1,3 +1,3 @@
-idf_component_register(SRCS "src/mast_link.cpp"
+idf_component_register(SRCS "src/mastLink.cpp"
                        INCLUDE_DIRS "include"
                        REQUIRES pami)

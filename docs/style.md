@@ -21,6 +21,7 @@ These rules apply to new and edited code; don't rewrite old code just for style.
 - Functions and variables: camelCase (`moveServoAndWait`).
 - Constants and macros: UPPER_SNAKE (`SERVO_NUM_6`). Use `constexpr` for new constants.
 - Files: named after their class (`Lidar.cpp`) or module (`navigation.cpp`). New headers: `.hpp`.
+- Component folders: camelCase (`controlLink`).
 
 ## Structure
 

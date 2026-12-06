@@ -1,4 +1,4 @@
-#include "control_link/ControlLink.hpp"
+#include "controlLink/ControlLink.hpp"
 
 #include <string.h>
 
@@ -6,7 +6,7 @@
 #include "esp_timer.h"
 #include "freertos/task.h"
 
-static const char* TAG = "control_link";
+static const char* TAG = "controlLink";
 
 // The ControlBoard stops the motors after 500 ms without a valid frame
 static const int EXCHANGE_PERIOD_MS = 50;
@@ -81,7 +81,7 @@ bool ControlLink::start(const control_link_pins_t& pins) {
         return false;
     }
 
-    if (xTaskCreatePinnedToCore(taskEntry, "control_link", 4096, this, 5, nullptr, 0) != pdPASS) {
+    if (xTaskCreatePinnedToCore(taskEntry, "controlLink", 4096, this, 5, nullptr, 0) != pdPASS) {
         ESP_LOGE(TAG, "cannot create task");
         return false;
     }

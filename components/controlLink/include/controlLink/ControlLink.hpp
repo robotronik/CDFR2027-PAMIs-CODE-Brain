@@ -2,8 +2,8 @@
 
 #include <stdint.h>
 
-#include "control_link/ota_push.hpp"
-#include "control_link/protocol.hpp"
+#include "controlLink/otaPush.hpp"
+#include "controlLink/protocol.hpp"
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 #include "esp_attr.h"

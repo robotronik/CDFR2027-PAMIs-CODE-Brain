@@ -1,6 +1,6 @@
 #pragma once
 
-#include "control_link/ControlLink.hpp"
+#include "controlLink/ControlLink.hpp"
 
 // From PCB_BrainBoard.PcbDoc (CDFR2027-PAMIs-ELEC), ESP32-S3-WROOM-1 module pin in brackets
 constexpr control_link_pins_t CONTROL_LINK_PINS = {

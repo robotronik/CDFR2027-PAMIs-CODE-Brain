@@ -1,6 +1,6 @@
-#include "control_link/ota_push.hpp"
+#include "controlLink/otaPush.hpp"
 
-#include "control_link/protocol.hpp"
+#include "controlLink/protocol.hpp"
 
 // No IDF includes and no heap: the host tests build this file against a simulated Control.
 // Replies run one exchange behind, so each reply answers the frame sent before; its seq says which one.

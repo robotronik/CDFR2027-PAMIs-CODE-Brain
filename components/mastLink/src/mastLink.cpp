@@ -1,10 +1,10 @@
-#include "mast_link/mast_link.hpp"
+#include "mastLink/mastLink.hpp"
 
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
-static const char* TAG = "mast_link";
+static const char* TAG = "mastLink";
 
 static constexpr int PERIOD_MS = 100;
 static constexpr int PRIORITY = 4; // below ControlLink (5), above the OTA (1)
@@ -25,7 +25,7 @@ static void mastLinkTask(void* arg) {
 }
 
 bool startMastLink(Pami& pami) {
-    if (xTaskCreatePinnedToCore(mastLinkTask, "mast_link", 4096, &pami, PRIORITY, nullptr, 0) != pdPASS) {
+    if (xTaskCreatePinnedToCore(mastLinkTask, "mastLink", 4096, &pami, PRIORITY, nullptr, 0) != pdPASS) {
         ESP_LOGE(TAG, "cannot create task");
         return false;
     }
