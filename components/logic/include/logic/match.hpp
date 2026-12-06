@@ -10,7 +10,7 @@
 
 enum phase_t {
     PHASE_WAITING,  // before the start: nothing moves
-    PHASE_STABLE,   // 0 to 85 s: stay in the stable (écurie)
+    PHASE_STABLE,   // 0 to 85 s: stay in the stable
     PHASE_ATTACK,   // 85 to 99 s: leave, move, actuators
     PHASE_FINISHED, // 99 s and after: stop sent, no other command
 };

@@ -7,13 +7,11 @@
 #include "logic/match.hpp"
 #include "pami/Pami.hpp"
 
-// A target to drive to, or a stop
 struct move_t {
         bool stop;
         pose_t target;
 };
 
-// The global logic, on core 1: match timer, role FSM, emergency stop.
 // The only task that commands the ControlBoard. Must outlive its task, so keep it static.
 class Logic {
     public:

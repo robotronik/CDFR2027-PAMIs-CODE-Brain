@@ -25,7 +25,6 @@ struct trajectory_t {
         std::vector<pose_t> points;
 };
 
-// Each part has its own writer
 struct TableState {
         Shared<std::vector<point_t>> allies; // MastTask
         struct {
@@ -35,8 +34,7 @@ struct TableState {
         Shared<std::vector<point_t>> gameObjects; // MastTask
 };
 
-// Default max age for Shared::get: older data is treated as absent (ControlBoard unplugged, LIDAR silent, mast Wi-Fi
-// down) and the PAMI goes on without it
+// Older data is treated as absent (ControlBoard unplugged, LIDAR silent, mast Wi-Fi down)
 constexpr std::chrono::milliseconds MAX_AGE{500};
 
 // State the tasks share. One writer per field; only the logic commands the ControlBoard.

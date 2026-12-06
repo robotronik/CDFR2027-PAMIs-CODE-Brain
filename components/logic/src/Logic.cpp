@@ -7,7 +7,7 @@
 static const char* TAG = "logic";
 
 static constexpr int PERIOD_MS = 20;
-static constexpr int PRIORITY = 10; // above LidarTask and PathfindingTask, the other core 1 tasks
+static constexpr int PRIORITY = 10; // above the LIDAR and the pathfinding
 // shortcut: placeholder distance, tune it on the table (open question)
 static constexpr float STOP_DISTANCE_MM = 300;
 
@@ -96,7 +96,7 @@ void Logic::cycle() {
     trajectory_t trajectory;
     bool hasTrajectory = pami.trajectory.get(&trajectory, MAX_AGE);
 
-    // Stop unless the FSM sets a goal and the pathfinding has a trajectory to it
+    // Stop unless there is a trajectory to the FSM's goal
     move_t move = {true, {}};
     pose_t goal;
     if (phase != PHASE_FINISHED && hasPose && chooseGoal(config.role, phase, pose, &goal)) {
@@ -105,7 +105,7 @@ void Logic::cycle() {
             move = {false, trajectory.points.front()};
         }
     }
-    // Whatever the FSM and the pathfinding say: avoidance is mandatory
+    // Avoidance is mandatory: it overrides the FSM and the pathfinding
     if (!move.stop && mustStop(pose, move.target, opponents, STOP_DISTANCE_MM)) {
         move.stop = true;
     }

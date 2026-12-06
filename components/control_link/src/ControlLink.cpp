@@ -81,7 +81,6 @@ bool ControlLink::start(const control_link_pins_t& pins) {
         return false;
     }
 
-    // Core 0 with the other communication tasks; the logic runs on core 1
     if (xTaskCreatePinnedToCore(taskEntry, "control_link", 4096, this, 5, nullptr, 0) != pdPASS) {
         ESP_LOGE(TAG, "cannot create task");
         return false;

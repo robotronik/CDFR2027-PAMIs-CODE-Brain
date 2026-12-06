@@ -288,7 +288,6 @@ static void otaTask(void* arg) {
 }
 
 bool startOta(ControlLink& link) {
-    // Core 0 with the other communication tasks, lowest priority: it only runs at boot
     if (xTaskCreatePinnedToCore(otaTask, "ota", 8192, &link, 1, nullptr, 0) != pdPASS) {
         ESP_LOGE(TAG, "cannot create task");
         finished = true; // no OTA must not block the match
