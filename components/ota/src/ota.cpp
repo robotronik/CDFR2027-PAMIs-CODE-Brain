@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <atomic>
+
 #include "esp_app_desc.h"
 #include "esp_http_client.h"
 #include "esp_https_ota.h"
@@ -252,7 +254,9 @@ static void report(ota_result_t brain, ota_result_t control) {
     esp_http_client_cleanup(client);
 }
 
-static void otaTask(void* arg) {
+static std::atomic<bool> finished{false};
+
+static void runOta(ControlLink& link) {
     // The trial image is validated before anything else, so an unreachable server never causes a rollback
     bool validated = false;
     esp_ota_img_states_t state;
@@ -264,24 +268,35 @@ static void otaTask(void* arg) {
     }
     if (strlen(CONFIG_WIFI_SSID) == 0) {
         ESP_LOGI(TAG, "OTA off");
-        vTaskDelete(nullptr);
+        return;
     }
 
     esp_https_ota_handle_t handle = beginDownload();
     if (handle == nullptr) {
         ESP_LOGW(TAG, "no server, OTA skipped");
-        vTaskDelete(nullptr);
+        return;
     }
     ota_result_t brain = updateBrain(handle, validated);
-    ota_result_t control = updateControl(*(ControlLink*)arg);
+    ota_result_t control = updateControl(link);
     report(brain, control);
+}
+
+static void otaTask(void* arg) {
+    runOta(*(ControlLink*)arg);
+    finished = true;
     vTaskDelete(nullptr);
 }
 
 bool startOta(ControlLink& link) {
-    if (xTaskCreate(otaTask, "ota", 8192, &link, 1, nullptr) != pdPASS) {
+    // Core 0 with the other communication tasks, lowest priority: it only runs at boot
+    if (xTaskCreatePinnedToCore(otaTask, "ota", 8192, &link, 1, nullptr, 0) != pdPASS) {
         ESP_LOGE(TAG, "cannot create task");
+        finished = true; // no OTA must not block the match
         return false;
     }
     return true;
+}
+
+bool otaFinished() {
+    return finished;
 }

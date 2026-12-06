@@ -11,6 +11,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
+#include "pami/Pami.hpp"
 
 struct control_link_pins_t {
         gpio_num_t sclk;
@@ -22,8 +23,10 @@ struct control_link_pins_t {
 
 // SPI master link to the ControlBoard. Must outlive its task, so keep it static.
 // Commands are queued and sent on the next exchange; they return false if the queue is full.
+// Each reply's pose and flags go to pami.pose and pami.controlFlags.
 class ControlLink {
     public:
+        explicit ControlLink(Pami& pami) : pami(pami) {}
         bool start(const control_link_pins_t& pins);
 
         bool stop();
@@ -31,8 +34,6 @@ class ControlLink {
         bool setTargetPos(float x, float y, float theta);
         // id < 4, angleDeg <= 180, or the ControlBoard answers STATUS_BAD_ARGUMENT
         bool setServo(uint8_t id, uint8_t angleDeg);
-        // Latest pose, status and flags from the ControlBoard; false before the first reply
-        bool getLastReply(reply_t* reply);
         // Pushes the image to the Control and waits for it to boot it. Blocks for the whole push and holds the bus,
         // so queued commands and Nops wait until it ends
         ota_result_t pushImage(const esp_partition_t* image, uint32_t size, uint32_t crc);
@@ -47,11 +48,11 @@ class ControlLink {
         void handleReply(uint8_t seq, bool first);
         struct SpiOtaPort;
 
+        Pami& pami;
         control_link_pins_t pins;
         spi_device_handle_t device = nullptr;
         SemaphoreHandle_t ready = nullptr;
         QueueHandle_t commands = nullptr;
-        QueueHandle_t lastReply = nullptr;
         SemaphoreHandle_t bus = nullptr; // held by run() per exchange and by pushImage for a whole push
         WORD_ALIGNED_ATTR uint8_t txFrame[FRAME_LEN];
         WORD_ALIGNED_ATTR uint8_t rxFrame[FRAME_LEN];

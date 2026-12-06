@@ -52,10 +52,8 @@ bool ControlLink::start(const control_link_pins_t& pins) {
 
     ready = xSemaphoreCreateBinary();
     commands = xQueueCreate(COMMAND_QUEUE_DEPTH, sizeof(command_t));
-    // A one-slot queue holding only the newest reply, overwritten on each exchange
-    lastReply = xQueueCreate(1, sizeof(reply_t));
     this->bus = xSemaphoreCreateMutex();
-    if (this->bus == nullptr || ready == nullptr || commands == nullptr || lastReply == nullptr) {
+    if (this->bus == nullptr || ready == nullptr || commands == nullptr) {
         ESP_LOGE(TAG, "out of memory");
         return false;
     }
@@ -83,7 +81,8 @@ bool ControlLink::start(const control_link_pins_t& pins) {
         return false;
     }
 
-    if (xTaskCreate(taskEntry, "control_link", 4096, this, 5, nullptr) != pdPASS) {
+    // Core 0 with the other communication tasks; the logic runs on core 1
+    if (xTaskCreatePinnedToCore(taskEntry, "control_link", 4096, this, 5, nullptr, 0) != pdPASS) {
         ESP_LOGE(TAG, "cannot create task");
         return false;
     }
@@ -123,10 +122,6 @@ bool ControlLink::setServo(uint8_t id, uint8_t angleDeg) {
     command.servoId = id;
     command.angleDeg = angleDeg;
     return queueCommand(commands, command);
-}
-
-bool ControlLink::getLastReply(reply_t* reply) {
-    return lastReply != nullptr && xQueuePeek(lastReply, reply, 0) == pdTRUE;
 }
 
 void ControlLink::taskEntry(void* self) {
@@ -184,7 +179,8 @@ void ControlLink::handleReply(uint8_t seq, bool first) {
             ESP_LOGW(TAG, "ControlBoard rejected seq %u: status %u", reply.seq, reply.status);
         }
     }
-    xQueueOverwrite(lastReply, &reply);
+    pami.pose.set({reply.x, reply.y, reply.theta});
+    pami.controlFlags.set(reply.flags);
     ESP_LOGI(TAG, "status %u flags%s%s%s x %.1f mm y %.1f mm theta %.3f rad",
              reply.status,
              (reply.flags & FLAG_RESTARTED) ? " RESTARTED" : "",
