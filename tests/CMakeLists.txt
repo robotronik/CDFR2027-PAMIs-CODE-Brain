@@ -18,3 +18,8 @@ target_include_directories(test_ota_push PRIVATE ../components/control_link/incl
 target_link_libraries(test_ota_push GTest::gtest_main)
 # A missing timeout in pushImage shows up as a hang
 gtest_discover_tests(test_ota_push PROPERTIES TIMEOUT 10)
+
+add_executable(test_shared test_shared.cpp)
+target_include_directories(test_shared PRIVATE ../components/pami/include)
+target_link_libraries(test_shared GTest::gtest_main)
+gtest_discover_tests(test_shared)
