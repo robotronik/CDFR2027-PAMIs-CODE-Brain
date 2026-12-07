@@ -2,7 +2,6 @@
 
 #include <gtest/gtest.h>
 
-// Asks to move and to set servo 0 in every phase
 struct Restless : Role {
         void waiting(const RobotState&) override { set(); }
         void stable(const RobotState&) override { set(); }

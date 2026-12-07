@@ -50,8 +50,7 @@ void Logic::cycle() {
     uint8_t controlFlags = 0;
     pami.controlFlags.get(&controlFlags, MAX_AGE);
     if (controlFlags & FLAG_RESTARTED) {
-        // The ControlBoard lost its target and its servo angles
-        hasSent = false;
+        hasSent = false; // the ControlBoard lost its target and servo angles
         for (std::optional<uint8_t>& servo : servos) {
             servo.reset();
         }
@@ -66,7 +65,7 @@ void Logic::cycle() {
     Goal goal = role.run(matchPhase(started, elapsedMs), state);
 
     Move move = goal.pose ? driveTo(pami, *goal.pose) : STOP;
-    // Avoidance is mandatory and overrides the role; it needs a fresh pose
+    // Avoidance is mandatory: it overrides the role
     std::vector<Point> opponents;
     std::vector<Point> fromMast;
     pami.table.opponents.fromLidar.get(&opponents, MAX_AGE);
@@ -93,7 +92,6 @@ void Logic::send(const Move& move) {
     }
 }
 
-// Sends only the angles that changed, like send
 void Logic::sendServos(const Goal& goal) {
     for (uint8_t id = 0; id < SERVO_COUNT; id++) {
         if (goal.servos[id] && goal.servos[id] != servos[id] && link.setServo(id, *goal.servos[id])) {
