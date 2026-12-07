@@ -10,6 +10,7 @@ ColumnLimit: 0
 # `public:`/`private:`/`protected:` indented one level inside the class, as in
 # the actions/, defs/ and navigation/ headers.
 IndentAccessModifiers: true
+IndentCaseLabels: true
 PointerAlignment: Left
 AllowShortFunctionsOnASingleLine: Inline
 AllowShortIfStatementsOnASingleLine: WithoutElse
