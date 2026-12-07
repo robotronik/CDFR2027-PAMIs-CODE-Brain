@@ -40,10 +40,12 @@ Host tests use GoogleTest: the installed one, else `tests/cmake/dependencies.cma
   `control.bin` (pushed to the ControlBoard over SPI, skipped when `control.crc` matches the last push),
   then reports to the server (MAC as `id`). `otaFinished()` holds the match start: a push holds the SPI bus.
   Menuconfig `OTA` menu: `OTA_SERVER_URL`.
-- `logic`: the only task that commands the ControlBoard, 20 ms cycle: snapshot of `Pami`, match phase, role FSM,
-  next trajectory point, `mustStop`, send only a changed move (a dropped one is resent). `identity.cpp` maps
-  the MAC to `CONFIGS` (id, role, start pose); unknown MAC: no logic task, the PAMI stays still.
-  `match.cpp` and `identity.cpp` have no IDF includes and are tested on the host.
+- `logic`: the only task that commands the ControlBoard, 20 ms cycle: match phase, the `Role` reads a
+  `RobotState` and writes a `Goal` (pose, servo angles), next trajectory point, `mustStop`, then send only a changed
+  move or servo angle (a dropped one is resent). `Role` has one method per phase, `Attacker` and `Defender`
+  override them; `Role::run` blocks any move before the start and any command once finished. `app_main` picks the
+  role from `identity.cpp`, which maps the MAC to `CONFIGS` (id, role, start pose); unknown MAC: no logic task,
+  the PAMI stays still. `match.cpp`, `identity.cpp` and `Role.cpp` have no IDF includes and are tested on the host.
 - `lidar`, `pathfinding`, `mastLink`: skeleton tasks writing their `Pami` values (hardware and protocols TODO).
   `pathfinding/path.cpp` (pure) answers a straight line to the goal.
 - `tools/ota-serve.sh`: builds both firmwares and serves them on port 8000 (IDF and espup sourced first).

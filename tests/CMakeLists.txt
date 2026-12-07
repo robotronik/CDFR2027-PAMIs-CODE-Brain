@@ -24,9 +24,9 @@ target_include_directories(testShared PRIVATE ../components/pami/include)
 target_link_libraries(testShared GTest::gtest_main)
 gtest_discover_tests(testShared)
 
-# match.cpp and identity.cpp have no IDF includes either
-add_executable(testLogic testMatch.cpp testIdentity.cpp ../components/logic/src/match.cpp
-                         ../components/logic/src/identity.cpp)
+# match.cpp, identity.cpp and Role.cpp have no IDF includes either
+add_executable(testLogic testMatch.cpp testIdentity.cpp testRole.cpp ../components/logic/src/match.cpp
+                         ../components/logic/src/identity.cpp ../components/logic/src/Role.cpp)
 target_include_directories(testLogic PRIVATE ../components/logic/include ../components/pami/include)
 target_link_libraries(testLogic GTest::gtest_main)
 gtest_discover_tests(testLogic)

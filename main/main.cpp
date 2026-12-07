@@ -2,6 +2,9 @@
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "lidar/lidar.hpp"
+#include "logic/Attacker.hpp"
+#include "logic/Defender.hpp"
+#include "logic/identity.hpp"
 #include "logic/Logic.hpp"
 #include "mastLink/mastLink.hpp"
 #include "nvs_flash.h"
@@ -58,7 +61,10 @@ extern "C" void app_main(void) {
     }
     ESP_LOGI(TAG, "PAMI %d, %s", config->id, roleName(config->role));
 
-    static Logic logic(pami, controlLink, *config);
+    static Attacker attacker;
+    static Defender defender;
+    Role& role = config->role == RoleId::Attacker ? static_cast<Role&>(attacker) : defender;
+    static Logic logic(pami, controlLink, role);
     if (!logic.start()) {
         ESP_LOGE(TAG, "logic failed to start");
     }

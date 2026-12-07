@@ -1,6 +1,6 @@
 #include "logic/Logic.hpp"
-#include "logic/attackerFSM.hpp"
-#include "logic/defenderFSM.hpp"
+
+#include <algorithm>
 
 #include "esp_log.h"
 #include "freertos/task.h"
@@ -38,16 +38,6 @@ static bool startSignal() {
     return false;
 }
 
-static Move runFSM(RoleId role, Phase phase, Pami& pami) {
-    switch (role) {
-        case RoleId::Attacker:
-            return runAttackerFSM(phase, pami);
-        case RoleId::Defender:
-            return runDefenderFSM(phase, pami);
-    }
-    return STOP;
-}
-
 void Logic::cycle() {
     std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
     // A Control push holds the SPI bus, so the match waits for the OTA task
@@ -57,29 +47,41 @@ void Logic::cycle() {
         ESP_LOGI(TAG, "match started");
     }
     int64_t elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - startTime).count();
-    Move move = runFSM(config.role, matchPhase(started, elapsedMs), pami);
+    uint8_t controlFlags = 0;
+    pami.controlFlags.get(&controlFlags, MAX_AGE);
+    if (controlFlags & FLAG_RESTARTED) {
+        // The ControlBoard lost its target and its servo angles
+        hasSent = false;
+        for (std::optional<uint8_t>& servo : servos) {
+            servo.reset();
+        }
+    }
 
-    // Avoidance is mandatory and overrides the FSM; it needs a fresh pose
+    RobotState state;
     Pose pose;
+    if (pami.pose.get(&pose, MAX_AGE)) {
+        state.pose = pose;
+    }
+    std::copy(std::begin(servos), std::end(servos), std::begin(state.servos));
+    Goal goal = role.run(matchPhase(started, elapsedMs), state);
+
+    Move move = goal.pose ? driveTo(pami, *goal.pose) : STOP;
+    // Avoidance is mandatory and overrides the role; it needs a fresh pose
     std::vector<Point> opponents;
     std::vector<Point> fromMast;
     pami.table.opponents.fromLidar.get(&opponents, MAX_AGE);
     if (pami.table.opponents.fromMast.get(&fromMast, MAX_AGE)) {
         opponents.insert(opponents.end(), fromMast.begin(), fromMast.end());
     }
-    if (!move.stop && (!pami.pose.get(&pose, MAX_AGE) || mustStop(pose, move.target, opponents, STOP_DISTANCE_MM))) {
+    if (!move.stop && (!state.pose || mustStop(*state.pose, move.target, opponents, STOP_DISTANCE_MM))) {
         move = STOP;
     }
-    uint8_t controlFlags = 0;
-    pami.controlFlags.get(&controlFlags, MAX_AGE);
-    send(move, controlFlags);
+    send(move);
+    sendServos(goal);
 }
 
 // Sends only a changed move. A command the queue dropped is not recorded, so it is sent again next cycle.
-void Logic::send(const Move& move, uint8_t controlFlags) {
-    if (controlFlags & FLAG_RESTARTED) {
-        hasSent = false; // the ControlBoard lost its target
-    }
+void Logic::send(const Move& move) {
     bool same = hasSent && move.stop == lastSent.stop && (move.stop || samePose(move.target, lastSent.target));
     if (same) {
         return;
@@ -88,5 +90,14 @@ void Logic::send(const Move& move, uint8_t controlFlags) {
     if (accepted) {
         hasSent = true;
         lastSent = move;
+    }
+}
+
+// Sends only the angles that changed, like send
+void Logic::sendServos(const Goal& goal) {
+    for (uint8_t id = 0; id < SERVO_COUNT; id++) {
+        if (goal.servos[id] && goal.servos[id] != servos[id] && link.setServo(id, *goal.servos[id])) {
+            servos[id] = goal.servos[id];
+        }
     }
 }
