@@ -7,8 +7,7 @@
 // No IDF includes: the host tests build this
 
 enum role_t {
-    ROLE_DIAGONAL_ATTACKER,
-    ROLE_CENTER_ATTACKER,
+    ROLE_ATTACKER,
     ROLE_DEFENDER,
 };
 

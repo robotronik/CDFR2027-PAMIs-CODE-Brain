@@ -1,4 +1,6 @@
 #include "logic/Logic.hpp"
+#include "logic/attackerFSM.hpp"
+#include "logic/defenderFSM.hpp"
 
 #include "esp_log.h"
 #include "freertos/task.h"
@@ -36,36 +38,14 @@ static bool startSignal() {
     return false;
 }
 
-// One FSM per role. Each writes the goal to drive to, or returns false to stay still.
-// TODO: reach the diagonal moat, then dodge late along it, away from the opposing defender
-static bool diagonalAttacker(phase_t phase, const pose_t& pose, pose_t* goal) {
-    return false;
-}
-
-// TODO: reach the center moat, then dodge late along it, away from the opposing defender
-static bool centerAttacker(phase_t phase, const pose_t& pose, pose_t* goal) {
-    return false;
-}
-
-// TODO: spot the opposing PAMIs in the stable, pivot 85-90 s, intercept 90-95 s, arm deployed 95-100 s
-static bool defender(phase_t phase, const pose_t& pose, pose_t* goal) {
-    return false;
-}
-
-static bool chooseGoal(role_t role, phase_t phase, const pose_t& pose, pose_t* goal) {
+static move_t runFSM(role_t role, phase_t phase, Pami& pami) {
     switch (role) {
-    case ROLE_DIAGONAL_ATTACKER:
-        return diagonalAttacker(phase, pose, goal);
-    case ROLE_CENTER_ATTACKER:
-        return centerAttacker(phase, pose, goal);
-    case ROLE_DEFENDER:
-        return defender(phase, pose, goal);
+        case ROLE_ATTACKER:
+            return runAttackerFSM(phase, pami);
+        case ROLE_DEFENDER:
+            return runDefenderFSM(phase, pami);
     }
-    return false;
-}
-
-static bool samePose(const pose_t& a, const pose_t& b) {
-    return a.x == b.x && a.y == b.y && a.theta == b.theta;
+    return STOP;
 }
 
 void Logic::cycle() {
@@ -77,38 +57,21 @@ void Logic::cycle() {
         ESP_LOGI(TAG, "match started");
     }
     int64_t elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - startTime).count();
-    phase_t phase = matchPhase(started, elapsedMs);
-    if (phase == PHASE_WAITING) {
-        return;
-    }
+    move_t move = runFSM(config.role, matchPhase(started, elapsedMs), pami);
 
-    // Snapshot: the rest of the cycle works on these copies only
+    // Avoidance is mandatory and overrides the FSM; it needs a fresh pose
     pose_t pose;
-    bool hasPose = pami.pose.get(&pose, MAX_AGE);
-    uint8_t controlFlags = 0;
-    pami.controlFlags.get(&controlFlags, MAX_AGE);
     std::vector<point_t> opponents;
     std::vector<point_t> fromMast;
     pami.table.opponents.fromLidar.get(&opponents, MAX_AGE);
     if (pami.table.opponents.fromMast.get(&fromMast, MAX_AGE)) {
         opponents.insert(opponents.end(), fromMast.begin(), fromMast.end());
     }
-    trajectory_t trajectory;
-    bool hasTrajectory = pami.trajectory.get(&trajectory, MAX_AGE);
-
-    // Stop unless there is a trajectory to the FSM's goal
-    move_t move = {true, {}};
-    pose_t goal;
-    if (phase != PHASE_FINISHED && hasPose && chooseGoal(config.role, phase, pose, &goal)) {
-        pami.goal.set(goal);
-        if (hasTrajectory && samePose(trajectory.goal, goal) && !trajectory.points.empty()) {
-            move = {false, trajectory.points.front()};
-        }
+    if (!move.stop && (!pami.pose.get(&pose, MAX_AGE) || mustStop(pose, move.target, opponents, STOP_DISTANCE_MM))) {
+        move = STOP;
     }
-    // Avoidance is mandatory: it overrides the FSM and the pathfinding
-    if (!move.stop && mustStop(pose, move.target, opponents, STOP_DISTANCE_MM)) {
-        move.stop = true;
-    }
+    uint8_t controlFlags = 0;
+    pami.controlFlags.get(&controlFlags, MAX_AGE);
     send(move, controlFlags);
 }
 
