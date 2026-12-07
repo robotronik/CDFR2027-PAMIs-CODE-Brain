@@ -58,23 +58,23 @@ static bool wasRolledBack(const esp_app_desc_t& image) {
 }
 
 // Installs the served image if it is new, then restarts. Always consumes the handle.
-static ota_result_t updateBrain(esp_https_ota_handle_t handle, bool validated) {
+static OtaResult updateBrain(esp_https_ota_handle_t handle, bool validated) {
     if (validated) { // this boot is the update
         esp_https_ota_abort(handle);
-        return OTA_UPDATED;
+        return OtaResult::Updated;
     }
     esp_app_desc_t offered;
     if (esp_https_ota_get_img_desc(handle, &offered) != ESP_OK) {
         esp_https_ota_abort(handle);
-        return OTA_FAILED;
+        return OtaResult::Failed;
     }
     if (sameImage(offered, *esp_app_get_description())) {
         esp_https_ota_abort(handle);
-        return OTA_SAME;
+        return OtaResult::Same;
     }
     if (wasRolledBack(offered)) {
         esp_https_ota_abort(handle);
-        return OTA_ROLLED_BACK;
+        return OtaResult::RolledBack;
     }
 
     esp_err_t err = esp_https_ota_perform(handle);
@@ -84,12 +84,12 @@ static ota_result_t updateBrain(esp_https_ota_handle_t handle, bool validated) {
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "download failed: %s", esp_err_to_name(err));
         esp_https_ota_abort(handle);
-        return OTA_FAILED;
+        return OtaResult::Failed;
     }
     err = esp_https_ota_finish(handle); // frees the handle, even on error
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "finish failed: %s", esp_err_to_name(err));
-        return OTA_FAILED;
+        return OtaResult::Failed;
     }
     ESP_LOGI(TAG, "new image downloaded, restarting");
     esp_restart();
@@ -211,33 +211,33 @@ static void savePushed(uint32_t crc, uint32_t size) {
     }
 }
 
-static ota_result_t updateControl(ControlLink& link) {
+static OtaResult updateControl(ControlLink& link) {
     const esp_partition_t* part =
         esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, "control");
     if (part == nullptr) {
         ESP_LOGE(TAG, "no control partition");
-        return OTA_FAILED;
+        return OtaResult::Failed;
     }
     uint32_t crc = 0;
     uint32_t size = 0;
     if (!fetchControlId(&crc, &size)) {
         ESP_LOGE(TAG, "cannot read control.crc");
-        return OTA_FAILED;
+        return OtaResult::Failed;
     }
     if (alreadyPushed(crc, size)) {
-        return OTA_SAME;
+        return OtaResult::Same;
     }
     if (!downloadControl(part, size, crc)) {
-        return OTA_FAILED;
+        return OtaResult::Failed;
     }
-    ota_result_t result = link.pushImage(part, size, crc);
-    if (result != OTA_FAILED) {
+    OtaResult result = link.pushImage(part, size, crc);
+    if (result != OtaResult::Failed) {
         savePushed(crc, size);
     }
     return result;
 }
 
-static void report(ota_result_t brain, ota_result_t control) {
+static void report(OtaResult brain, OtaResult control) {
     uint8_t mac[6];
     esp_read_mac(mac, ESP_MAC_WIFI_STA);
     char url[160];
@@ -276,8 +276,8 @@ static void runOta(ControlLink& link) {
         ESP_LOGW(TAG, "no server, OTA skipped");
         return;
     }
-    ota_result_t brain = updateBrain(handle, validated);
-    ota_result_t control = updateControl(link);
+    OtaResult brain = updateBrain(handle, validated);
+    OtaResult control = updateControl(link);
     report(brain, control);
 }
 

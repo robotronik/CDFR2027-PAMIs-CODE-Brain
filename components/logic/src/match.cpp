@@ -1,22 +1,22 @@
 #include "logic/match.hpp"
 
-phase_t matchPhase(bool started, int64_t elapsedMs) {
+Phase matchPhase(bool started, int64_t elapsedMs) {
     if (!started) {
-        return PHASE_WAITING;
+        return Phase::Waiting;
     }
     if (elapsedMs < ATTACK_START_MS) {
-        return PHASE_STABLE;
+        return Phase::Stable;
     }
     if (elapsedMs < STOP_MS) {
-        return PHASE_ATTACK;
+        return Phase::Attack;
     }
-    return PHASE_FINISHED;
+    return Phase::Finished;
 }
 
-bool mustStop(const pose_t& pose, const pose_t& target, const std::vector<point_t>& opponents, float stopDistanceMm) {
+bool mustStop(const Pose& pose, const Pose& target, const std::vector<Point>& opponents, float stopDistanceMm) {
     float moveX = target.x - pose.x;
     float moveY = target.y - pose.y;
-    for (const point_t& opponent : opponents) {
+    for (const Point& opponent : opponents) {
         float dx = opponent.x - pose.x;
         float dy = opponent.y - pose.y;
         bool close = dx * dx + dy * dy < stopDistanceMm * stopDistanceMm;

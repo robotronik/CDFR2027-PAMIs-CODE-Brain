@@ -14,7 +14,7 @@ static uint32_t u32At(const uint8_t* frame, int index) {
 static void makePoseReply(uint8_t* frame, float x, float y, float theta) {
     memset(frame, 0, FRAME_LEN);
     frame[0] = MAGIC;
-    frame[1] = STATUS_ACK | FLAG_BATTERY_LOW;
+    frame[1] = static_cast<uint8_t>(Status::Ack) | FLAG_BATTERY_LOW;
     frame[2] = 7;
     memcpy(&frame[3], &x, 4);
     memcpy(&frame[7], &y, 4);
@@ -26,7 +26,7 @@ static void makePoseReply(uint8_t* frame, float x, float y, float theta) {
 static void makeOtaReply(uint8_t* frame, uint32_t position, uint32_t size) {
     memset(frame, 0, FRAME_LEN);
     frame[0] = MAGIC;
-    frame[1] = STATUS_ACK | FLAG_RESTARTED;
+    frame[1] = static_cast<uint8_t>(Status::Ack) | FLAG_RESTARTED;
     frame[2] = 9;
     memcpy(&frame[3], &position, 4);
     memcpy(&frame[7], &size, 4);
@@ -41,9 +41,9 @@ TEST(Crc8, MatchesSmbusCheckValue) {
 TEST(DecodeReply, ReadsStatusFlagsSeqAndPose) {
     uint8_t frame[FRAME_LEN];
     makePoseReply(frame, 120.5f, -30.25f, 1.5f);
-    reply_t reply;
+    Reply reply;
     ASSERT_TRUE(decodeReply(frame, &reply));
-    EXPECT_EQ(reply.status, STATUS_ACK);
+    EXPECT_EQ(reply.status, Status::Ack);
     EXPECT_EQ(reply.flags, FLAG_BATTERY_LOW);
     EXPECT_EQ(reply.seq, 7);
     EXPECT_EQ(reply.x, 120.5f);
@@ -55,14 +55,14 @@ TEST(DecodeReply, RejectsBadCrc) {
     uint8_t frame[FRAME_LEN];
     makePoseReply(frame, 120.5f, -30.25f, 1.5f);
     frame[5] ^= 0x01;
-    reply_t reply;
+    Reply reply;
     EXPECT_FALSE(decodeReply(frame, &reply));
 }
 
 TEST(EncodeOta, Begin) {
     uint8_t frame[FRAME_LEN];
     encodeOtaBegin(frame, 1, 140000);
-    EXPECT_EQ(frame[1], OP_OTA_BEGIN);
+    EXPECT_EQ(frame[1], static_cast<uint8_t>(Opcode::OtaBegin));
     EXPECT_EQ(frame[2], 1);
     EXPECT_EQ(u32At(frame, 3), 140000u);
     EXPECT_EQ(frame[15], crc8(frame, 15));
@@ -72,7 +72,7 @@ TEST(EncodeOta, Data) {
     const uint8_t eight[8] = {1, 2, 3, 4, 5, 6, 7, 8};
     uint8_t frame[FRAME_LEN];
     encodeOtaData(frame, SEQ_OTA_DATA, 16, eight);
-    EXPECT_EQ(frame[1], OP_OTA_DATA);
+    EXPECT_EQ(frame[1], static_cast<uint8_t>(Opcode::OtaData));
     EXPECT_EQ(u32At(frame, 3), 16u);
     EXPECT_EQ(memcmp(&frame[7], eight, 8), 0);
     EXPECT_EQ(frame[15], crc8(frame, 15));
@@ -81,7 +81,7 @@ TEST(EncodeOta, Data) {
 TEST(EncodeOta, End) {
     uint8_t frame[FRAME_LEN];
     encodeOtaEnd(frame, SEQ_OTA_END, 7);
-    EXPECT_EQ(frame[1], OP_OTA_END);
+    EXPECT_EQ(frame[1], static_cast<uint8_t>(Opcode::OtaEnd));
     EXPECT_EQ(frame[2], 0xE0);
     EXPECT_EQ(u32At(frame, 3), 7u);
     EXPECT_EQ(frame[15], crc8(frame, 15));
@@ -90,7 +90,7 @@ TEST(EncodeOta, End) {
 TEST(EncodeOta, Confirm) {
     uint8_t frame[FRAME_LEN];
     encodeOtaConfirm(frame, SEQ_OTA_CONFIRM, 7, 64);
-    EXPECT_EQ(frame[1], OP_OTA_CONFIRM);
+    EXPECT_EQ(frame[1], static_cast<uint8_t>(Opcode::OtaConfirm));
     EXPECT_EQ(frame[2], 0xC0);
     EXPECT_EQ(u32At(frame, 3), 7u);
     EXPECT_EQ(u32At(frame, 7), 64u);
@@ -100,7 +100,7 @@ TEST(EncodeOta, Confirm) {
 TEST(DecodeOtaReply, ReadsPositionAndSize) {
     uint8_t frame[FRAME_LEN];
     makeOtaReply(frame, 136, 140000);
-    ota_reply_t ota;
+    OtaReply ota;
     ASSERT_TRUE(decodeOtaReply(frame, &ota));
     EXPECT_EQ(ota.position, 136u);
     EXPECT_EQ(ota.size, 140000u);
@@ -111,7 +111,7 @@ TEST(DecodeOtaReply, RejectsAPoseReply) {
     makeOtaReply(frame, 136, 140000);
     frame[12] = 1; // OTA replies keep bytes 11..14 at zero
     frame[15] = crc8(frame, 15);
-    ota_reply_t ota;
+    OtaReply ota;
     EXPECT_FALSE(decodeOtaReply(frame, &ota));
 }
 
@@ -119,6 +119,6 @@ TEST(DecodeOtaReply, RejectsBadCrc) {
     uint8_t frame[FRAME_LEN];
     makeOtaReply(frame, 136, 140000);
     frame[5] ^= 0x01;
-    ota_reply_t ota;
+    OtaReply ota;
     EXPECT_FALSE(decodeOtaReply(frame, &ota));
 }

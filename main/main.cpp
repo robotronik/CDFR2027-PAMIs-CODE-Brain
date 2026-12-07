@@ -49,7 +49,7 @@ extern "C" void app_main(void) {
 
     uint8_t mac[6];
     esp_read_mac(mac, ESP_MAC_WIFI_STA);
-    const config_t* config = findConfig(mac);
+    const Config* config = findConfig(mac);
     if (config == nullptr) {
         // Without the logic nothing commands the ControlBoard, so the PAMI stays still
         ESP_LOGE(TAG, "unknown MAC %02x%02x%02x%02x%02x%02x: add it to CONFIGS, PAMI stays still", mac[0], mac[1],

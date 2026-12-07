@@ -26,10 +26,10 @@ constexpr uint32_t SLOT_SIZE = 16384;
 constexpr int REBOOT_REFUSALS = 20;
 
 // Only the selected slot's otadata state matters to the Control rules, so one variable holds it
-enum ota_state_t {
-    STATE_NEW,
-    STATE_PENDING_VERIFY,
-    STATE_VALID,
+enum class OtaState {
+    New,
+    PendingVerify,
+    Valid,
 };
 
 // The ControlBoard's OTA rules on two in-memory slots, behind the SPI link
@@ -39,7 +39,7 @@ struct SimControl : OtaPort {
                                          std::vector<uint8_t>(SLOT_SIZE, 0xFF)};
         int booted = 0;
         int selected = 0;
-        ota_state_t state = STATE_VALID;
+        OtaState state = OtaState::Valid;
         bool transfer = false;
         uint32_t position = 0;
         uint32_t size = 0;
@@ -62,7 +62,7 @@ struct SimControl : OtaPort {
         uint32_t msPerExchange = 1;
 
         explicit SimControl(const std::vector<uint8_t>& image) : image(image) {
-            prepareReply(STATUS_ACK, 0);
+            prepareReply(Status::Ack, 0);
         }
 
         uint32_t nowMs() override {
@@ -106,10 +106,10 @@ struct SimControl : OtaPort {
         }
 
         // Pose replies carry a zero pose, like a Control whose odometry isn't ready
-        void prepareReply(uint8_t status, uint8_t seq) {
+        void prepareReply(Status status, uint8_t seq) {
             memset(pending, 0, FRAME_LEN);
             pending[0] = MAGIC;
-            pending[1] = status;
+            pending[1] = static_cast<uint8_t>(status);
             pending[2] = seq;
             if (transfer) {
                 memcpy(&pending[3], &position, 4);
@@ -118,44 +118,44 @@ struct SimControl : OtaPort {
             pending[FRAME_LEN - 1] = crc8(pending, FRAME_LEN - 1);
         }
 
-        uint8_t handle(const uint8_t* frame) {
+        Status handle(const uint8_t* frame) {
             if (frame[0] != MAGIC) {
-                return STATUS_BAD_MAGIC;
+                return Status::BadMagic;
             }
             if (crc8(frame, FRAME_LEN - 1) != frame[FRAME_LEN - 1]) {
-                return STATUS_BAD_CRC;
+                return Status::BadCrc;
             }
-            if (frame[1] < OP_OTA_BEGIN) {
+            if (frame[1] < static_cast<uint8_t>(Opcode::OtaBegin)) {
                 transfer = false;
-                return STATUS_ACK;
+                return Status::Ack;
             }
             if (oldFirmware) {
-                return STATUS_UNKNOWN_OPCODE;
+                return Status::UnknownOpcode;
             }
             uint32_t a;
             uint32_t b;
             memcpy(&a, &frame[3], 4);
             memcpy(&b, &frame[7], 4);
             std::vector<uint8_t>& slot = slots[1 - booted];
-            switch (frame[1]) {
-            case OP_OTA_BEGIN:
+            switch (static_cast<Opcode>(frame[1])) {
+            case Opcode::OtaBegin:
                 if (a == 0 || a % 8 != 0 || a > SLOT_SIZE) {
-                    return STATUS_BAD_ARGUMENT;
+                    return Status::BadArgument;
                 }
                 transfer = true;
                 position = 0;
                 size = a;
-                return STATUS_ACK;
-            case OP_OTA_DATA:
+                return Status::Ack;
+            case Opcode::OtaData:
                 if (!transfer) {
-                    return STATUS_BAD_ARGUMENT;
+                    return Status::BadArgument;
                 }
                 if ((int)a == dropChunkAt) {
                     dropChunkAt = -1;
-                    return STATUS_ACK;
+                    return Status::Ack;
                 }
                 if (a != position) {
-                    return STATUS_ACK;
+                    return Status::Ack;
                 }
                 if (a % 4096 == 0) {
                     memset(&slot[a], 0xFF, 4096);
@@ -166,26 +166,26 @@ struct SimControl : OtaPort {
                     corruptFlashAt = -1;
                 }
                 position += 8;
-                return STATUS_ACK;
-            case OP_OTA_END:
+                return Status::Ack;
+            case Opcode::OtaEnd:
                 if (!transfer || position != size || crc32(slot.data(), size) != a) {
-                    return STATUS_BAD_ARGUMENT;
+                    return Status::BadArgument;
                 }
                 selected = 1 - booted;
-                state = STATE_NEW;
+                state = OtaState::New;
                 resetAfterThis = true;
-                return STATUS_ACK;
-            case OP_OTA_CONFIRM:
+                return Status::Ack;
+            case Opcode::OtaConfirm:
                 if (b > SLOT_SIZE || crc32(slots[booted].data(), b) != a) {
-                    return STATUS_BAD_ARGUMENT;
+                    return Status::BadArgument;
                 }
-                if (state != STATE_PENDING_VERIFY && state != STATE_VALID) {
-                    return STATUS_BAD_ARGUMENT;
+                if (state != OtaState::PendingVerify && state != OtaState::Valid) {
+                    return Status::BadArgument;
                 }
-                state = STATE_VALID;
-                return STATUS_ACK;
+                state = OtaState::Valid;
+                return Status::Ack;
             default:
-                return STATUS_UNKNOWN_OPCODE;
+                return Status::UnknownOpcode;
             }
         }
 
@@ -193,18 +193,18 @@ struct SimControl : OtaPort {
             boots++;
             booted = selected;
             transfer = false;
-            prepareReply(STATUS_ACK, 0);
+            prepareReply(Status::Ack, 0);
             // Trial boot
-            if (state == STATE_NEW) {
-                state = STATE_PENDING_VERIFY;
-            } else if (state == STATE_PENDING_VERIFY) {
+            if (state == OtaState::New) {
+                state = OtaState::PendingVerify;
+            } else if (state == OtaState::PendingVerify) {
                 // Invalid, then activate the other slot as Valid and reset
                 selected = 1 - booted;
-                state = STATE_VALID;
+                state = OtaState::Valid;
                 refusals = REBOOT_REFUSALS;
                 return;
             }
-            if (newImageCrashes && state == STATE_PENDING_VERIFY) {
+            if (newImageCrashes && state == OtaState::PendingVerify) {
                 newImageCrashes = false;
                 refusals = REBOOT_REFUSALS;
             }
@@ -220,7 +220,7 @@ static std::vector<uint8_t> makeImage() {
     return image;
 }
 
-static ota_result_t push(SimControl& sim) {
+static OtaResult push(SimControl& sim) {
     return pushImage(sim, sim.image.size(), crc32(sim.image.data(), sim.image.size()));
 }
 
@@ -236,10 +236,10 @@ TEST(SimCrc32, MatchesIsoHdlcCheckValue) {
 TEST(OtaPush, Clean) {
     std::vector<uint8_t> image = makeImage();
     SimControl sim(image);
-    EXPECT_EQ(push(sim), OTA_UPDATED);
+    EXPECT_EQ(push(sim), OtaResult::Updated);
     EXPECT_EQ(sim.booted, 1);
     EXPECT_TRUE(bootedImageIs(sim, image));
-    EXPECT_EQ(sim.state, STATE_VALID);
+    EXPECT_EQ(sim.state, OtaState::Valid);
 }
 
 TEST(OtaPush, SurvivesCorruptedFramesBothWays) {
@@ -247,7 +247,7 @@ TEST(OtaPush, SurvivesCorruptedFramesBothWays) {
     SimControl sim(image);
     sim.corruptTxEvery = 37;
     sim.corruptRxEvery = 41;
-    EXPECT_EQ(push(sim), OTA_UPDATED);
+    EXPECT_EQ(push(sim), OtaResult::Updated);
     EXPECT_TRUE(bootedImageIs(sim, image));
 }
 
@@ -255,7 +255,7 @@ TEST(OtaPush, ResendsADroppedChunkRightAway) {
     std::vector<uint8_t> image = makeImage();
     SimControl sim(image);
     sim.dropChunkAt = 800;
-    EXPECT_EQ(push(sim), OTA_UPDATED);
+    EXPECT_EQ(push(sim), OtaResult::Updated);
     EXPECT_TRUE(bootedImageIs(sim, image));
     EXPECT_LT(sim.exchanges, 1100); // not only once END reports the gap
 }
@@ -264,7 +264,7 @@ TEST(OtaPush, ResendsTheLastChunk) {
     std::vector<uint8_t> image = makeImage();
     SimControl sim(image);
     sim.dropChunkAt = image.size() - 8; // only END's reply reports the gap
-    EXPECT_EQ(push(sim), OTA_UPDATED);
+    EXPECT_EQ(push(sim), OtaResult::Updated);
     EXPECT_TRUE(bootedImageIs(sim, image));
 }
 
@@ -272,9 +272,9 @@ TEST(OtaPush, RecoversFromALostEndAck) {
     std::vector<uint8_t> image = makeImage();
     SimControl sim(image);
     sim.loseEndAck = true;
-    EXPECT_EQ(push(sim), OTA_UPDATED);
+    EXPECT_EQ(push(sim), OtaResult::Updated);
     EXPECT_TRUE(bootedImageIs(sim, image));
-    EXPECT_EQ(sim.state, STATE_VALID);
+    EXPECT_EQ(sim.state, OtaState::Valid);
 }
 
 // A real 140 KB push takes far longer than the 2 s no-growth timeout
@@ -282,7 +282,7 @@ TEST(OtaPush, LongPushOutlivesTheDataTimeout) {
     std::vector<uint8_t> image = makeImage();
     SimControl sim(image);
     sim.msPerExchange = 5;
-    EXPECT_EQ(push(sim), OTA_UPDATED);
+    EXPECT_EQ(push(sim), OtaResult::Updated);
     EXPECT_GT(sim.clock, 5000u);
     EXPECT_TRUE(bootedImageIs(sim, image));
 }
@@ -291,7 +291,7 @@ TEST(OtaPush, ReportsARollback) {
     std::vector<uint8_t> image = makeImage();
     SimControl sim(image);
     sim.newImageCrashes = true;
-    EXPECT_EQ(push(sim), OTA_ROLLED_BACK);
+    EXPECT_EQ(push(sim), OtaResult::RolledBack);
     EXPECT_EQ(sim.booted, 0);
 }
 
@@ -300,7 +300,7 @@ TEST(OtaPushFails, WhenTheControlNeverBootsAfterEnd) {
     SimControl sim(image);
     sim.loseEndAck = true;
     sim.neverBootsAfterEnd = true;
-    EXPECT_EQ(push(sim), OTA_FAILED);
+    EXPECT_EQ(push(sim), OtaResult::Failed);
     EXPECT_LE(sim.clock, 12500u);
 }
 
@@ -308,7 +308,7 @@ TEST(OtaPushFails, OnCrcMismatch) {
     std::vector<uint8_t> image = makeImage();
     SimControl sim(image);
     sim.corruptFlashAt = 100;
-    EXPECT_EQ(push(sim), OTA_FAILED);
+    EXPECT_EQ(push(sim), OtaResult::Failed);
     EXPECT_EQ(sim.boots, 0);
 }
 
@@ -316,7 +316,7 @@ TEST(OtaPushFails, OnOldControlFirmware) {
     std::vector<uint8_t> image = makeImage();
     SimControl sim(image);
     sim.oldFirmware = true;
-    EXPECT_EQ(push(sim), OTA_FAILED);
+    EXPECT_EQ(push(sim), OtaResult::Failed);
     EXPECT_LE(sim.clock, 2500u);
 }
 
@@ -324,23 +324,23 @@ TEST(OtaPushFails, WithoutHandshake) {
     std::vector<uint8_t> image = makeImage();
     SimControl sim(image);
     sim.noHandshake = true;
-    EXPECT_EQ(push(sim), OTA_FAILED);
+    EXPECT_EQ(push(sim), OtaResult::Failed);
     EXPECT_LE(sim.clock, 2500u);
 }
 
 TEST(OtaPushFails, OnABadImageBeforeAnyExchange) {
     std::vector<uint8_t> image = makeImage();
     SimControl sim(image);
-    EXPECT_EQ(pushImage(sim, 0, 0), OTA_FAILED);
-    EXPECT_EQ(pushImage(sim, 12, 0), OTA_FAILED);
+    EXPECT_EQ(pushImage(sim, 0, 0), OtaResult::Failed);
+    EXPECT_EQ(pushImage(sim, 12, 0), OtaResult::Failed);
     image[0] = 0x00;
-    EXPECT_EQ(push(sim), OTA_FAILED);
+    EXPECT_EQ(push(sim), OtaResult::Failed);
     EXPECT_EQ(sim.exchanges, 0);
 }
 
 TEST(OtaResultName, MatchesTheReportNames) {
-    EXPECT_STREQ(otaResultName(OTA_SAME), "same");
-    EXPECT_STREQ(otaResultName(OTA_UPDATED), "updated");
-    EXPECT_STREQ(otaResultName(OTA_ROLLED_BACK), "rolled-back");
-    EXPECT_STREQ(otaResultName(OTA_FAILED), "failed");
+    EXPECT_STREQ(otaResultName(OtaResult::Same), "same");
+    EXPECT_STREQ(otaResultName(OtaResult::Updated), "updated");
+    EXPECT_STREQ(otaResultName(OtaResult::RolledBack), "rolled-back");
+    EXPECT_STREQ(otaResultName(OtaResult::Failed), "failed");
 }

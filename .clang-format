@@ -17,7 +17,7 @@ AllowShortIfStatementsOnASingleLine: WithoutElse
 SortIncludes: Never
 # `if (cond)`, `f(arg)`.
 SpaceBeforeParens: ControlStatements
-# `{0, 0, 0}`, `position_t{x, y, a}`: no padding inside braces.
+# `{0, 0, 0}`, `Pose{x, y, a}`: no padding inside braces.
 Cpp11BracedListStyle: true
 # `f() {` on the same line, `} else {` on the same line.
 BreakBeforeBraces: Custom

@@ -1,12 +1,12 @@
 #include "logic/drive.hpp"
 
-bool samePose(const pose_t& a, const pose_t& b) {
+bool samePose(const Pose& a, const Pose& b) {
     return a.x == b.x && a.y == b.y && a.theta == b.theta;
 }
 
-move_t driveTo(Pami& pami, const pose_t& goal) {
+Move driveTo(Pami& pami, const Pose& goal) {
     pami.goal.set(goal);
-    trajectory_t trajectory;
+    Trajectory trajectory;
     if (!pami.trajectory.get(&trajectory, MAX_AGE) || !samePose(trajectory.goal, goal) || trajectory.points.empty()) {
         return STOP;
     }

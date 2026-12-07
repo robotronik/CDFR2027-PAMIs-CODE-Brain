@@ -1,32 +1,32 @@
 #include "logic/defenderFSM.hpp"
 
-static move_t defenderWaitingPhase(Pami& pami) {
+static Move defenderWaitingPhase(Pami& pami) {
     return STOP;
 }
 
 // TODO: spot the opposing PAMIs in the stable
-static move_t defenderStablePhase(Pami& pami) {
+static Move defenderStablePhase(Pami& pami) {
     return STOP;
 }
 
 // TODO: pivot 85-90 s, intercept 90-95 s, arm deployed 95-100 s
-static move_t defenderAttackPhase(Pami& pami) {
+static Move defenderAttackPhase(Pami& pami) {
     return STOP;
 }
 
-static move_t defenderFinished(Pami& pami) {
+static Move defenderFinished(Pami& pami) {
     return STOP;
 }
 
-move_t runDefenderFSM(phase_t phase, Pami& pami) {
+Move runDefenderFSM(Phase phase, Pami& pami) {
     switch (phase) {
-        case PHASE_WAITING:
+        case Phase::Waiting:
             return defenderWaitingPhase(pami);
-        case PHASE_STABLE:
+        case Phase::Stable:
             return defenderStablePhase(pami);
-        case PHASE_ATTACK:
+        case Phase::Attack:
             return defenderAttackPhase(pami);
-        case PHASE_FINISHED:
+        case Phase::Finished:
             return defenderFinished(pami);
     }
     return STOP;

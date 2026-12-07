@@ -4,7 +4,7 @@
 
 // Also catches two entries sharing a MAC: the second one would never be found
 TEST(Identity, EveryConfigIsFoundByItsMac) {
-    for (const config_t& config : CONFIGS) {
+    for (const Config& config : CONFIGS) {
         EXPECT_EQ(findConfig(config.mac), &config) << "PAMI " << config.id;
     }
 }

@@ -3,20 +3,20 @@
 #include <gtest/gtest.h>
 
 TEST(MatchPhase, WaitsUntilStarted) {
-    EXPECT_EQ(matchPhase(false, 50000), PHASE_WAITING);
+    EXPECT_EQ(matchPhase(false, 50000), Phase::Waiting);
 }
 
 TEST(MatchPhase, Boundaries) {
-    EXPECT_EQ(matchPhase(true, 0), PHASE_STABLE);
-    EXPECT_EQ(matchPhase(true, ATTACK_START_MS - 1), PHASE_STABLE);
-    EXPECT_EQ(matchPhase(true, ATTACK_START_MS), PHASE_ATTACK);
-    EXPECT_EQ(matchPhase(true, STOP_MS - 1), PHASE_ATTACK);
-    EXPECT_EQ(matchPhase(true, STOP_MS), PHASE_FINISHED);
-    EXPECT_EQ(matchPhase(true, 200000), PHASE_FINISHED);
+    EXPECT_EQ(matchPhase(true, 0), Phase::Stable);
+    EXPECT_EQ(matchPhase(true, ATTACK_START_MS - 1), Phase::Stable);
+    EXPECT_EQ(matchPhase(true, ATTACK_START_MS), Phase::Attack);
+    EXPECT_EQ(matchPhase(true, STOP_MS - 1), Phase::Attack);
+    EXPECT_EQ(matchPhase(true, STOP_MS), Phase::Finished);
+    EXPECT_EQ(matchPhase(true, 200000), Phase::Finished);
 }
 
-static const pose_t ORIGIN = {0, 0, 0};
-static const pose_t EAST = {1000, 0, 0};
+static const Pose ORIGIN = {0, 0, 0};
+static const Pose EAST = {1000, 0, 0};
 
 TEST(MustStop, CloseOpponentAhead) {
     EXPECT_TRUE(mustStop(ORIGIN, EAST, {{200, 50}}, 300));

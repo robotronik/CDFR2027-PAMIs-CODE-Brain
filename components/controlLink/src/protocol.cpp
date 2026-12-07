@@ -18,10 +18,10 @@ uint8_t crc8(const uint8_t* bytes, int len) {
     return crc;
 }
 
-static void beginFrame(uint8_t* frame, uint8_t opcode, uint8_t seq) {
+static void beginFrame(uint8_t* frame, Opcode opcode, uint8_t seq) {
     memset(frame, 0, FRAME_LEN);
     frame[0] = MAGIC;
-    frame[1] = opcode;
+    frame[1] = static_cast<uint8_t>(opcode);
     frame[2] = seq;
 }
 
@@ -30,18 +30,18 @@ static void endFrame(uint8_t* frame) {
 }
 
 void encodeNop(uint8_t* frame, uint8_t seq) {
-    beginFrame(frame, OP_NOP, seq);
+    beginFrame(frame, Opcode::Nop, seq);
     endFrame(frame);
 }
 
 void encodeStop(uint8_t* frame, uint8_t seq) {
-    beginFrame(frame, OP_STOP, seq);
+    beginFrame(frame, Opcode::Stop, seq);
     endFrame(frame);
 }
 
 // memcpy is enough for the floats: the wire is little-endian, like the ESP32-S3 and x86
 void encodeTargetPos(uint8_t* frame, uint8_t seq, float x, float y, float theta) {
-    beginFrame(frame, OP_TARGET_POS, seq);
+    beginFrame(frame, Opcode::TargetPos, seq);
     memcpy(&frame[3], &x, 4);
     memcpy(&frame[7], &y, 4);
     memcpy(&frame[11], &theta, 4);
@@ -49,20 +49,20 @@ void encodeTargetPos(uint8_t* frame, uint8_t seq, float x, float y, float theta)
 }
 
 void encodeSetServo(uint8_t* frame, uint8_t seq, uint8_t id, uint8_t angleDeg) {
-    beginFrame(frame, OP_SET_SERVO, seq);
+    beginFrame(frame, Opcode::SetServo, seq);
     frame[3] = id;
     frame[4] = angleDeg;
     endFrame(frame);
 }
 
-bool decodeReply(const uint8_t* frame, reply_t* reply) {
+bool decodeReply(const uint8_t* frame, Reply* reply) {
     if (frame[0] != MAGIC) {
         return false;
     }
     if (crc8(frame, FRAME_LEN - 1) != frame[FRAME_LEN - 1]) {
         return false;
     }
-    reply->status = frame[1] & STATUS_MASK;
+    reply->status = static_cast<Status>(frame[1] & STATUS_MASK);
     reply->flags = frame[1] & ~STATUS_MASK;
     reply->seq = frame[2];
     memcpy(&reply->x, &frame[3], 4);
@@ -72,33 +72,33 @@ bool decodeReply(const uint8_t* frame, reply_t* reply) {
 }
 
 void encodeOtaBegin(uint8_t* frame, uint8_t seq, uint32_t size) {
-    beginFrame(frame, OP_OTA_BEGIN, seq);
+    beginFrame(frame, Opcode::OtaBegin, seq);
     memcpy(&frame[3], &size, 4);
     endFrame(frame);
 }
 
 void encodeOtaData(uint8_t* frame, uint8_t seq, uint32_t offset, const uint8_t* bytes8) {
-    beginFrame(frame, OP_OTA_DATA, seq);
+    beginFrame(frame, Opcode::OtaData, seq);
     memcpy(&frame[3], &offset, 4);
     memcpy(&frame[7], bytes8, 8);
     endFrame(frame);
 }
 
 void encodeOtaEnd(uint8_t* frame, uint8_t seq, uint32_t crc) {
-    beginFrame(frame, OP_OTA_END, seq);
+    beginFrame(frame, Opcode::OtaEnd, seq);
     memcpy(&frame[3], &crc, 4);
     endFrame(frame);
 }
 
 void encodeOtaConfirm(uint8_t* frame, uint8_t seq, uint32_t crc, uint32_t size) {
-    beginFrame(frame, OP_OTA_CONFIRM, seq);
+    beginFrame(frame, Opcode::OtaConfirm, seq);
     memcpy(&frame[3], &crc, 4);
     memcpy(&frame[7], &size, 4);
     endFrame(frame);
 }
 
-bool decodeOtaReply(const uint8_t* frame, ota_reply_t* reply) {
-    reply_t common;
+bool decodeOtaReply(const uint8_t* frame, OtaReply* reply) {
+    Reply common;
     if (!decodeReply(frame, &common)) {
         return false;
     }

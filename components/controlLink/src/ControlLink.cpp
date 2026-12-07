@@ -14,8 +14,8 @@ static const int HANDSHAKE_TIMEOUT_MS = 100;
 static const int COMMAND_QUEUE_DEPTH = 8;
 static const int PUSH_BUS_TIMEOUT_MS = 2000;
 
-struct command_t {
-        opcode_t opcode;
+struct Command {
+        Opcode opcode;
         float x;
         float y;
         float theta;
@@ -23,7 +23,7 @@ struct command_t {
         uint8_t angleDeg;
 };
 
-bool ControlLink::start(const control_link_pins_t& pins) {
+bool ControlLink::start(const ControlLinkPins& pins) {
     this->pins = pins;
 
     spi_bus_config_t bus = {};
@@ -51,7 +51,7 @@ bool ControlLink::start(const control_link_pins_t& pins) {
     }
 
     ready = xSemaphoreCreateBinary();
-    commands = xQueueCreate(COMMAND_QUEUE_DEPTH, sizeof(command_t));
+    commands = xQueueCreate(COMMAND_QUEUE_DEPTH, sizeof(Command));
     this->bus = xSemaphoreCreateMutex();
     if (this->bus == nullptr || ready == nullptr || commands == nullptr) {
         ESP_LOGE(TAG, "out of memory");
@@ -88,7 +88,7 @@ bool ControlLink::start(const control_link_pins_t& pins) {
     return true;
 }
 
-static bool queueCommand(QueueHandle_t commands, const command_t& command) {
+static bool queueCommand(QueueHandle_t commands, const Command& command) {
     if (commands == nullptr) {
         ESP_LOGE(TAG, "command sent before start()");
         return false;
@@ -101,14 +101,14 @@ static bool queueCommand(QueueHandle_t commands, const command_t& command) {
 }
 
 bool ControlLink::stop() {
-    command_t command = {};
-    command.opcode = OP_STOP;
+    Command command = {};
+    command.opcode = Opcode::Stop;
     return queueCommand(commands, command);
 }
 
 bool ControlLink::setTargetPos(float x, float y, float theta) {
-    command_t command = {};
-    command.opcode = OP_TARGET_POS;
+    Command command = {};
+    command.opcode = Opcode::TargetPos;
     command.x = x;
     command.y = y;
     command.theta = theta;
@@ -116,8 +116,8 @@ bool ControlLink::setTargetPos(float x, float y, float theta) {
 }
 
 bool ControlLink::setServo(uint8_t id, uint8_t angleDeg) {
-    command_t command = {};
-    command.opcode = OP_SET_SERVO;
+    Command command = {};
+    command.opcode = Opcode::SetServo;
     command.servoId = id;
     command.angleDeg = angleDeg;
     return queueCommand(commands, command);
@@ -144,15 +144,15 @@ void ControlLink::waitForControlBoard() {
     }
 }
 
-static void encodeCommand(uint8_t* frame, uint8_t seq, const command_t& command) {
+static void encodeCommand(uint8_t* frame, uint8_t seq, const Command& command) {
     switch (command.opcode) {
-    case OP_STOP:
+    case Opcode::Stop:
         encodeStop(frame, seq);
         break;
-    case OP_TARGET_POS:
+    case Opcode::TargetPos:
         encodeTargetPos(frame, seq, command.x, command.y, command.theta);
         break;
-    case OP_SET_SERVO:
+    case Opcode::SetServo:
         encodeSetServo(frame, seq, command.servoId, command.angleDeg);
         break;
     default:
@@ -163,7 +163,7 @@ static void encodeCommand(uint8_t* frame, uint8_t seq, const command_t& command)
 
 // Checks the reply in rxFrame and publishes it. seq: the request just sent; first: no earlier request to answer
 void ControlLink::handleReply(uint8_t seq, bool first) {
-    reply_t reply;
+    Reply reply;
     if (!decodeReply(rxFrame, &reply)) {
         ESP_LOGW(TAG, "bad reply (magic 0x%02x)", rxFrame[0]);
         return;
@@ -174,14 +174,14 @@ void ControlLink::handleReply(uint8_t seq, bool first) {
             ESP_LOGW(TAG, "reply seq %u, expected %u", reply.seq, (uint8_t)(seq - 1));
         }
         // shortcut: a rejected command is only logged, not retried; add retries if commands get lost
-        if (reply.status != STATUS_ACK) {
-            ESP_LOGW(TAG, "ControlBoard rejected seq %u: status %u", reply.seq, reply.status);
+        if (reply.status != Status::Ack) {
+            ESP_LOGW(TAG, "ControlBoard rejected seq %u: status %u", reply.seq, static_cast<unsigned>(reply.status));
         }
     }
     pami.pose.set({reply.x, reply.y, reply.theta});
     pami.controlFlags.set(reply.flags);
     ESP_LOGI(TAG, "status %u flags%s%s%s x %.1f mm y %.1f mm theta %.3f rad",
-             reply.status,
+             static_cast<unsigned>(reply.status),
              (reply.flags & FLAG_RESTARTED) ? " RESTARTED" : "",
              (reply.flags & FLAG_ODOMETRY_NOT_READY) ? " ODOMETRY_NOT_READY" : "",
              (reply.flags & FLAG_BATTERY_LOW) ? " BATTERY_LOW" : "",
@@ -192,10 +192,10 @@ void ControlLink::run() {
     uint8_t seq = 0;
     bool first = true;
     while (true) {
-        command_t command = {};
+        Command command = {};
         // No command in time: send a Nop anyway, the ControlBoard stops without frames
         if (xQueueReceive(commands, &command, pdMS_TO_TICKS(EXCHANGE_PERIOD_MS)) != pdTRUE) {
-            command.opcode = OP_NOP;
+            command.opcode = Opcode::Nop;
         }
 
         // Held until the reply is read, so pushImage never interleaves with the exchange
@@ -256,14 +256,14 @@ struct ControlLink::SpiOtaPort : OtaPort {
         const esp_partition_t* image;
 };
 
-ota_result_t ControlLink::pushImage(const esp_partition_t* image, uint32_t size, uint32_t crc) {
+OtaResult ControlLink::pushImage(const esp_partition_t* image, uint32_t size, uint32_t crc) {
     // run() can hold the bus forever while the Control is unplugged, so give up rather than hang the OTA task
     if (bus == nullptr || xSemaphoreTake(bus, pdMS_TO_TICKS(PUSH_BUS_TIMEOUT_MS)) != pdTRUE) {
         ESP_LOGE(TAG, "pushImage: bus not available");
-        return OTA_FAILED;
+        return OtaResult::Failed;
     }
     SpiOtaPort port(*this, image);
-    ota_result_t result = ::pushImage(port, size, crc);
+    OtaResult result = ::pushImage(port, size, crc);
     xSemaphoreGive(bus);
     return result;
 }

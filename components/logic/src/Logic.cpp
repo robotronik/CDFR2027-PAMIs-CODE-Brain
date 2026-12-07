@@ -38,11 +38,11 @@ static bool startSignal() {
     return false;
 }
 
-static move_t runFSM(role_t role, phase_t phase, Pami& pami) {
+static Move runFSM(RoleId role, Phase phase, Pami& pami) {
     switch (role) {
-        case ROLE_ATTACKER:
+        case RoleId::Attacker:
             return runAttackerFSM(phase, pami);
-        case ROLE_DEFENDER:
+        case RoleId::Defender:
             return runDefenderFSM(phase, pami);
     }
     return STOP;
@@ -57,12 +57,12 @@ void Logic::cycle() {
         ESP_LOGI(TAG, "match started");
     }
     int64_t elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - startTime).count();
-    move_t move = runFSM(config.role, matchPhase(started, elapsedMs), pami);
+    Move move = runFSM(config.role, matchPhase(started, elapsedMs), pami);
 
     // Avoidance is mandatory and overrides the FSM; it needs a fresh pose
-    pose_t pose;
-    std::vector<point_t> opponents;
-    std::vector<point_t> fromMast;
+    Pose pose;
+    std::vector<Point> opponents;
+    std::vector<Point> fromMast;
     pami.table.opponents.fromLidar.get(&opponents, MAX_AGE);
     if (pami.table.opponents.fromMast.get(&fromMast, MAX_AGE)) {
         opponents.insert(opponents.end(), fromMast.begin(), fromMast.end());
@@ -76,7 +76,7 @@ void Logic::cycle() {
 }
 
 // Sends only a changed move. A command the queue dropped is not recorded, so it is sent again next cycle.
-void Logic::send(const move_t& move, uint8_t controlFlags) {
+void Logic::send(const Move& move, uint8_t controlFlags) {
     if (controlFlags & FLAG_RESTARTED) {
         hasSent = false; // the ControlBoard lost its target
     }

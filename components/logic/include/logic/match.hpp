@@ -8,11 +8,11 @@
 
 // No IDF includes: the host tests build this
 
-enum phase_t {
-    PHASE_WAITING,  // before the start: nothing moves
-    PHASE_STABLE,   // 0 to 85 s: stay in the stable
-    PHASE_ATTACK,   // 85 to 99 s: leave, move, actuators
-    PHASE_FINISHED, // 99 s and after: stop sent, no other command
+enum class Phase {
+    Waiting,  // before the start: nothing moves
+    Stable,   // 0 to 85 s: stay in the stable
+    Attack,   // 85 to 99 s: leave, move, actuators
+    Finished, // 99 s and after: stop sent, no other command
 };
 
 // 2027 rules, from the start signal
@@ -21,7 +21,7 @@ constexpr int64_t ATTACK_START_MS = 85000;
 constexpr int64_t STOP_MS = 99000;
 
 // elapsedMs: time since the start signal, ignored while !started
-phase_t matchPhase(bool started, int64_t elapsedMs);
+Phase matchPhase(bool started, int64_t elapsedMs);
 
 // True if an opponent is within stopDistanceMm of pose and ahead of the move from pose to target
-bool mustStop(const pose_t& pose, const pose_t& target, const std::vector<point_t>& opponents, float stopDistanceMm);
+bool mustStop(const Pose& pose, const Pose& target, const std::vector<Point>& opponents, float stopDistanceMm);

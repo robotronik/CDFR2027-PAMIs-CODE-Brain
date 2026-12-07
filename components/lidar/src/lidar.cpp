@@ -13,7 +13,7 @@ static void lidarTask(void* arg) {
     Pami& pami = *(Pami*)arg;
     TickType_t lastWake = xTaskGetTickCount();
     while (true) {
-        pose_t pose;
+        Pose pose;
         if (pami.pose.get(&pose, MAX_AGE)) {
             // TODO: read the LIDAR (model and bus still open), turn its points into table positions with pose
             pami.table.opponents.fromLidar.set({});

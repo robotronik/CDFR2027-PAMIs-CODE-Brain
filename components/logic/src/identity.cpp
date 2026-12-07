@@ -3,25 +3,25 @@
 #include <string.h>
 
 // shortcut: placeholder MACs and start poses; fill them from the OTA server's reports (id=<mac>)
-const config_t CONFIGS[CONFIG_COUNT] = {
-    {{0, 0, 0, 0, 0, 1}, 1, ROLE_ATTACKER, {0, 0, 0}},
-    {{0, 0, 0, 0, 0, 2}, 2, ROLE_ATTACKER, {0, 0, 0}},
-    {{0, 0, 0, 0, 0, 3}, 3, ROLE_ATTACKER, {0, 0, 0}},
-    {{0, 0, 0, 0, 0, 4}, 4, ROLE_DEFENDER, {0, 0, 0}},
+const Config CONFIGS[CONFIG_COUNT] = {
+    {{0, 0, 0, 0, 0, 1}, 1, RoleId::Attacker, {0, 0, 0}},
+    {{0, 0, 0, 0, 0, 2}, 2, RoleId::Attacker, {0, 0, 0}},
+    {{0, 0, 0, 0, 0, 3}, 3, RoleId::Attacker, {0, 0, 0}},
+    {{0, 0, 0, 0, 0, 4}, 4, RoleId::Defender, {0, 0, 0}},
 };
 
-const char* roleName(role_t role) {
+const char* roleName(RoleId role) {
     switch (role) {
-        case ROLE_ATTACKER:
+        case RoleId::Attacker:
             return "attacker";
-        case ROLE_DEFENDER:
+        case RoleId::Defender:
             return "defender";
     }
     return "?";
 }
 
-const config_t* findConfig(const uint8_t* mac) {
-    for (const config_t& config : CONFIGS) {
+const Config* findConfig(const uint8_t* mac) {
+    for (const Config& config : CONFIGS) {
         if (memcmp(config.mac, mac, sizeof(config.mac)) == 0) {
             return &config;
         }

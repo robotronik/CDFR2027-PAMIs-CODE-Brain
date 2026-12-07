@@ -3,4 +3,4 @@
 #include "logic/drive.hpp"
 #include "logic/match.hpp"
 
-move_t runDefenderFSM(phase_t phase, Pami& pami);
+Move runDefenderFSM(Phase phase, Pami& pami);

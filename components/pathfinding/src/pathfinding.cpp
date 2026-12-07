@@ -15,8 +15,8 @@ static void pathfindingTask(void* arg) {
     Pami& pami = *(Pami*)arg;
     TickType_t lastWake = xTaskGetTickCount();
     while (true) {
-        pose_t goal;
-        pose_t pose;
+        Pose goal;
+        Pose pose;
         // TODO: read the opponents and game objects too, once planPath avoids them
         if (pami.goal.get(&goal) && pami.pose.get(&pose, MAX_AGE)) {
             pami.trajectory.set(planPath(pose, goal));

@@ -2,14 +2,14 @@
 
 #include "pami/Pami.hpp"
 
-struct move_t {
+struct Move {
         bool stop;
-        pose_t target;
+        Pose target;
 };
 
-constexpr move_t STOP = {true, {}};
+constexpr Move STOP = {true, {}};
 
-bool samePose(const pose_t& a, const pose_t& b);
+bool samePose(const Pose& a, const Pose& b);
 
 // Hands goal to the pathfinding task; STOP until its trajectory leads to goal
-move_t driveTo(Pami& pami, const pose_t& goal);
+Move driveTo(Pami& pami, const Pose& goal);

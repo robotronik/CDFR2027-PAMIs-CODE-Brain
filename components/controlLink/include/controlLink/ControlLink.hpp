@@ -13,7 +13,7 @@
 #include "freertos/semphr.h"
 #include "pami/Pami.hpp"
 
-struct control_link_pins_t {
+struct ControlLinkPins {
         gpio_num_t sclk;
         gpio_num_t mosi;
         gpio_num_t miso;
@@ -27,16 +27,16 @@ struct control_link_pins_t {
 class ControlLink {
     public:
         explicit ControlLink(Pami& pami) : pami(pami) {}
-        bool start(const control_link_pins_t& pins);
+        bool start(const ControlLinkPins& pins);
 
         bool stop();
         // x, y in mm, theta in rad (counter-clockwise)
         bool setTargetPos(float x, float y, float theta);
-        // id < 4, angleDeg <= 180, or the ControlBoard answers STATUS_BAD_ARGUMENT
+        // id < 4, angleDeg <= 180, or the ControlBoard answers Status::BadArgument
         bool setServo(uint8_t id, uint8_t angleDeg);
         // Pushes the image to the Control and waits for it to boot it. Blocks for the whole push and holds the bus,
         // so queued commands and Nops wait until it ends
-        ota_result_t pushImage(const esp_partition_t* image, uint32_t size, uint32_t crc);
+        OtaResult pushImage(const esp_partition_t* image, uint32_t size, uint32_t crc);
 
     private:
         static void taskEntry(void* self);
@@ -49,7 +49,7 @@ class ControlLink {
         struct SpiOtaPort;
 
         Pami& pami;
-        control_link_pins_t pins;
+        ControlLinkPins pins;
         spi_device_handle_t device = nullptr;
         SemaphoreHandle_t ready = nullptr;
         QueueHandle_t commands = nullptr;

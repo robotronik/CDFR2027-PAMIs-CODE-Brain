@@ -1,31 +1,31 @@
 #include "logic/attackerFSM.hpp"
 
-static move_t attackerWaitingPhase(Pami& pami) {
+static Move attackerWaitingPhase(Pami& pami) {
     return STOP;
 }
 
-static move_t attackerStablePhase(Pami& pami) {
+static Move attackerStablePhase(Pami& pami) {
     return STOP;
 }
 
 // TODO: reach the moat, then dodge late along it, away from the opposing defender
-static move_t attackerAttackPhase(Pami& pami) {
+static Move attackerAttackPhase(Pami& pami) {
     return STOP;
 }
 
-static move_t attackerFinished(Pami& pami) {
+static Move attackerFinished(Pami& pami) {
     return STOP;
 }
 
-move_t runAttackerFSM(phase_t phase, Pami& pami) {
+Move runAttackerFSM(Phase phase, Pami& pami) {
     switch (phase) {
-        case PHASE_WAITING:
+        case Phase::Waiting:
             return attackerWaitingPhase(pami);
-        case PHASE_STABLE:
+        case Phase::Stable:
             return attackerStablePhase(pami);
-        case PHASE_ATTACK:
+        case Phase::Attack:
             return attackerAttackPhase(pami);
-        case PHASE_FINISHED:
+        case Phase::Finished:
             return attackerFinished(pami);
     }
     return STOP;

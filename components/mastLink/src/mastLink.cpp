@@ -13,7 +13,7 @@ static void mastLinkTask(void* arg) {
     Pami& pami = *(Pami*)arg;
     TickType_t lastWake = xTaskGetTickCount();
     while (true) {
-        pose_t pose;
+        Pose pose;
         if (pami.pose.get(&pose, MAX_AGE)) {
             // TODO: exchange with the mast (protocol still open): send pose, receive what it sees
             pami.table.allies.set({});

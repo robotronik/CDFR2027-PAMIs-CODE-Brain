@@ -13,19 +13,19 @@ constexpr uint32_t END_TIMEOUT_MS = 10000;
 constexpr uint32_t CONFIRM_TIMEOUT_MS = 10000;
 constexpr uint8_t ESP_IMAGE_MAGIC = 0xE9;
 
-enum send_result_t {
-    SEND_ACCEPTED, // the Control acked END
-    SEND_REBOOTED, // the Control rebooted but its END Ack got lost
-    SEND_FAILED,
+enum class SendResult {
+    Accepted, // the Control acked END
+    Rebooted, // the Control rebooted but its END Ack got lost
+    Failed,
 };
 
-const char* otaResultName(ota_result_t result) {
+const char* otaResultName(OtaResult result) {
     switch (result) {
-    case OTA_SAME:
+    case OtaResult::Same:
         return "same";
-    case OTA_UPDATED:
+    case OtaResult::Updated:
         return "updated";
-    case OTA_ROLLED_BACK:
+    case OtaResult::RolledBack:
         return "rolled-back";
     default:
         return "failed";
@@ -39,7 +39,7 @@ static bool begin(OtaPort& port, uint32_t size) {
     encodeOtaBegin(tx, SEQ_OTA_DATA, size);
     uint32_t start = port.nowMs();
     while (port.nowMs() - start < BEGIN_TIMEOUT_MS) {
-        ota_reply_t ota;
+        OtaReply ota;
         if (port.exchange(tx, rx) && decodeOtaReply(rx, &ota) && ota.size == size && ota.position == 0) {
             return true;
         }
@@ -48,7 +48,7 @@ static bool begin(OtaPort& port, uint32_t size) {
 }
 
 // Sends the image 8 bytes at a time, resending from wherever the Control says it is, then END
-static send_result_t sendImage(OtaPort& port, uint32_t size, uint32_t crc) {
+static SendResult sendImage(OtaPort& port, uint32_t size, uint32_t crc) {
     uint8_t tx[FRAME_LEN];
     uint8_t rx[FRAME_LEN];
     uint8_t bytes[8];
@@ -60,7 +60,7 @@ static send_result_t sendImage(OtaPort& port, uint32_t size, uint32_t crc) {
     while (true) {
         uint32_t timeout = endSent ? END_TIMEOUT_MS : DATA_TIMEOUT_MS;
         if (port.nowMs() - since >= timeout) {
-            return SEND_FAILED;
+            return SendResult::Failed;
         }
 
         if (next < size) {
@@ -79,13 +79,13 @@ static send_result_t sendImage(OtaPort& port, uint32_t size, uint32_t crc) {
             since = port.nowMs();
         }
 
-        reply_t reply;
-        ota_reply_t ota;
+        Reply reply;
+        OtaReply ota;
         bool readable = decodeReply(rx, &reply);
         bool isOta = decodeOtaReply(rx, &ota) && ota.size == size && ota.position <= size;
         if (!isOta) {
             if (readable && endSent) {
-                return SEND_REBOOTED; // a normal reply after END: the Control is running again
+                return SendResult::Rebooted; // a normal reply after END: the Control is running again
             }
             next = sent + 8; // garbled reply, carry on
             continue;
@@ -99,52 +99,52 @@ static send_result_t sendImage(OtaPort& port, uint32_t size, uint32_t crc) {
             next = (ota.position == sent) ? sent + 8 : ota.position; // in step, or resend from its position
         } else if (ota.position < size) {
             next = ota.position; // END found a missing chunk
-        } else if (reply.status == STATUS_ACK) {
-            return SEND_ACCEPTED;
-        } else if (reply.status == STATUS_BAD_ARGUMENT) {
-            return SEND_FAILED; // CRC mismatch
+        } else if (reply.status == Status::Ack) {
+            return SendResult::Accepted;
+        } else if (reply.status == Status::BadArgument) {
+            return SendResult::Failed; // CRC mismatch
         }
     }
 }
 
 // Waits for the Control to boot and asks if it runs the pushed image
-static ota_result_t confirm(OtaPort& port, uint32_t size, uint32_t crc, bool endAcked) {
+static OtaResult confirm(OtaPort& port, uint32_t size, uint32_t crc, bool endAcked) {
     uint8_t tx[FRAME_LEN];
     uint8_t rx[FRAME_LEN];
     encodeOtaConfirm(tx, SEQ_OTA_CONFIRM, crc, size);
     uint32_t start = port.nowMs();
     while (port.nowMs() - start < CONFIRM_TIMEOUT_MS) {
-        reply_t reply;
+        Reply reply;
         if (!port.exchange(tx, rx) || !decodeReply(rx, &reply) || reply.seq != SEQ_OTA_CONFIRM) {
             continue;
         }
-        if (reply.status == STATUS_ACK) {
-            return OTA_UPDATED;
+        if (reply.status == Status::Ack) {
+            return OtaResult::Updated;
         }
-        if (reply.status == STATUS_BAD_ARGUMENT) {
+        if (reply.status == Status::BadArgument) {
             // It runs another image: after an acked END that means the new one was rolled back
-            return endAcked ? OTA_ROLLED_BACK : OTA_FAILED;
+            return endAcked ? OtaResult::RolledBack : OtaResult::Failed;
         }
     }
-    return OTA_FAILED;
+    return OtaResult::Failed;
 }
 
-ota_result_t pushImage(OtaPort& port, uint32_t size, uint32_t crc) {
+OtaResult pushImage(OtaPort& port, uint32_t size, uint32_t crc) {
     if (size == 0 || size % 8 != 0) {
-        return OTA_FAILED;
+        return OtaResult::Failed;
     }
     uint8_t first[8];
     port.readImage(0, first, 8);
     if (first[0] != ESP_IMAGE_MAGIC) {
-        return OTA_FAILED;
+        return OtaResult::Failed;
     }
 
     if (!begin(port, size)) {
-        return OTA_FAILED;
+        return OtaResult::Failed;
     }
-    send_result_t sent = sendImage(port, size, crc);
-    if (sent == SEND_FAILED) {
-        return OTA_FAILED;
+    SendResult sent = sendImage(port, size, crc);
+    if (sent == SendResult::Failed) {
+        return OtaResult::Failed;
     }
-    return confirm(port, size, crc, sent == SEND_ACCEPTED);
+    return confirm(port, size, crc, sent == SendResult::Accepted);
 }

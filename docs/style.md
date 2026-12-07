@@ -17,7 +17,7 @@ These rules apply to new and edited code; don't rewrite old code just for style.
 
 ## Naming
 
-- Classes and types: PascalCase (`DriveControl`). C-style structs/enums: `name_t` (`position_t`).
+- Classes, structs and enums: PascalCase (`DriveControl`, `Pose`). Enums are `enum class`, values PascalCase (`Phase::Waiting`).
 - Functions and variables: camelCase (`moveServoAndWait`).
 - Constants and macros: UPPER_SNAKE (`SERVO_NUM_6`). Use `constexpr` for new constants.
 - Files: named after their class (`Lidar.cpp`) or module (`navigation.cpp`). New headers: `.hpp`.
