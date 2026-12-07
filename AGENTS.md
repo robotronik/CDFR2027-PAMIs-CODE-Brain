@@ -3,6 +3,8 @@
 Firmware for the BrainBoard of a PAMI robot (Coupe de France de Robotique 2027, Robotronik).
 ESP32-S3, C++, ESP-IDF v6.0. It is the SPI master to the ControlBoard
 ([CDFR2027-PAMIs-CODE-Control](https://github.com/robotronik/CDFR2027-PAMIs-CODE-Control)).
+Human docs: [wiki](https://github.com/robotronik/CDFR2027-PAMIs-CODE-Brain/wiki). Keep it in step when a change
+affects what it describes.
 
 ## Build & test
 
