@@ -65,7 +65,10 @@ void Logic::cycle() {
     Goal goal = role.run(matchPhase(started, elapsedMs), state);
 
     Move move = goal.pose ? driveTo(pami, *goal.pose) : STOP;
-    // Avoidance is mandatory: it overrides the role
+
+    // emergency stop if needed (may conflict with pathfinding, rework later?)
+    // TODO: pick either from mast or lidar, or have proper sensor fusion
+    // for opponent detection
     std::vector<Point> opponents;
     std::vector<Point> fromMast;
     pami.table.opponents.fromLidar.get(&opponents, MAX_AGE);

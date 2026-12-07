@@ -1,5 +1,6 @@
 #include "logic/Attacker.hpp"
 
+// TODO: prepare for attack phase
 void Attacker::stable(const RobotState& state) {
 }
 
