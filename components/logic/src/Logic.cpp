@@ -13,6 +13,20 @@ static constexpr int PRIORITY = 10; // above the LIDAR and the pathfinding
 // shortcut: placeholder distance, tune it on the table (open question)
 static constexpr float STOP_DISTANCE_MM = 300;
 
+static bool samePose(const Pose& a, const Pose& b) {
+    return a.x == b.x && a.y == b.y && a.theta == b.theta;
+}
+
+// STOP until the pathfinding has a trajectory to goal
+static Move driveTo(Pami& pami, const Pose& goal) {
+    pami.goal.set(goal);
+    Trajectory trajectory;
+    if (!pami.trajectory.get(&trajectory, MAX_AGE) || !samePose(trajectory.goal, goal) || trajectory.points.empty()) {
+        return STOP;
+    }
+    return {false, trajectory.points.front()};
+}
+
 bool Logic::start() {
     if (xTaskCreatePinnedToCore(taskEntry, "logic", 4096, this, PRIORITY, nullptr, 1) != pdPASS) {
         ESP_LOGE(TAG, "cannot create task");

@@ -3,10 +3,16 @@
 #include <chrono>
 
 #include "controlLink/ControlLink.hpp"
-#include "logic/drive.hpp"
 #include "logic/Role.hpp"
 #include "logic/match.hpp"
 #include "pami/Pami.hpp"
+
+struct Move {
+        bool stop;
+        Pose target;
+};
+
+constexpr Move STOP = {true, {}};
 
 // The only task that commands the ControlBoard. Must outlive its task, so keep it static.
 class Logic {
