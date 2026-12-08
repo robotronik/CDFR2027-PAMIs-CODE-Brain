@@ -1,7 +1,7 @@
 #include "board.hpp"
 #include "esp_log.h"
 #include "esp_mac.h"
-#include "lidar/lidar.hpp"
+#include "lidar/lidarTask.hpp"
 #include "logic/Attacker.hpp"
 #include "logic/Defender.hpp"
 #include "logic/identity.hpp"
@@ -43,7 +43,7 @@ extern "C" void app_main(void) {
     if (!startMastLink(pami)) {
         ESP_LOGE(TAG, "mast link failed to start");
     }
-    if (!startLidar(pami)) {
+    if (!startLidar(pami, LIDAR_PINS)) {
         ESP_LOGE(TAG, "lidar failed to start");
     }
     if (!startPathfinding(pami)) {
