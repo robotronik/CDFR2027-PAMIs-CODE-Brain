@@ -9,7 +9,7 @@
 static const char* TAG = "controlLink";
 
 // The ControlBoard stops the motors after 500 ms without a valid frame
-static const int EXCHANGE_PERIOD_MS = 50;
+static const int EXCHANGE_PERIOD_MS = 10; // the ControlBoard reads the OTOS every 10 ms
 static const int HANDSHAKE_TIMEOUT_MS = 100;
 static const int COMMAND_QUEUE_DEPTH = 8;
 static const int PUSH_BUS_TIMEOUT_MS = 2000;
@@ -192,7 +192,7 @@ void ControlLink::handleReply(uint8_t seq, bool first) {
     }
     pami.pose.set({reply.x, reply.y, reply.theta});
     pami.controlFlags.set(reply.flags);
-    ESP_LOGI(TAG, "status %u flags%s%s%s x %.1f mm y %.1f mm theta %.3f rad",
+    ESP_LOGD(TAG, "status %u flags%s%s%s x %.1f mm y %.1f mm theta %.3f rad",
              static_cast<unsigned>(reply.status),
              (reply.flags & FLAG_RESTARTED) ? " RESTARTED" : "",
              (reply.flags & FLAG_ODOMETRY_NOT_READY) ? " ODOMETRY_NOT_READY" : "",

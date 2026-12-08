@@ -31,7 +31,7 @@ static bool isOnTable(const Point& point) {
     return fabsf(point.x) < TABLE_HALF_WIDTH - TABLE_MARGIN && fabsf(point.y) < TABLE_HALF_LENGTH - TABLE_MARGIN;
 }
 
-static Point toTable(const LidarPoint& point, const Pose& pose) {
+Point toTable(const LidarPoint& point, const Pose& pose) {
     float angle = MOUNT_ANGLE - point.angle * (float)M_PI / 180.0f; // lidar angles are clockwise
     float x = MOUNT_X + point.distance * cosf(angle);
     float y = MOUNT_Y + point.distance * sinf(angle);
@@ -39,35 +39,34 @@ static Point toTable(const LidarPoint& point, const Pose& pose) {
             pose.y + x * sinf(pose.theta) + y * cosf(pose.theta)};
 }
 
-static Point calculateMeanPointFromGlob(const std::vector<LidarPoint>& glob, const Pose& pose) {
+static Point calculateMeanPointFromGlob(const std::vector<ScanPoint>& glob) {
     Point meanPoint = {0.0f, 0.0f};
     size_t globSize = glob.size();
     if (globSize == 0) {
         return meanPoint;
     }
-    for (const LidarPoint& point : glob) {
-        Point pointInTableFrame = toTable(point, pose);
-        meanPoint.x += pointInTableFrame.x;
-        meanPoint.y += pointInTableFrame.y;
+    for (const ScanPoint& point : glob) {
+        meanPoint.x += point.table.x;
+        meanPoint.y += point.table.y;
     }
     meanPoint.x /= globSize;
     meanPoint.y /= globSize;
     return meanPoint;
 }
 
-std::vector<Point> findObjects(const std::vector<LidarPoint>& points, const Pose& pose) {
+std::vector<Point> findObjects(const std::vector<ScanPoint>& points) {
     std::vector<Point> objects;
-    std::vector<LidarPoint> currentGlob;
+    std::vector<ScanPoint> currentGlob;
     if (points.size() == 0) {
         return objects;
     }
-    LidarPoint lastPoint = points[0];
-    for (const LidarPoint& point : points) {
-        bool onTable = isOnTable(toTable(point, pose));
+    ScanPoint lastPoint = points[0];
+    for (const ScanPoint& point : points) {
+        bool onTable = isOnTable(point.table);
         bool newGlob = !onTable || fabsf(point.distance - lastPoint.distance) > GLOB_POINT_DISTANCE;
         if (newGlob) {
             if (currentGlob.size() >= MIN_GLOB_POINTS) {
-                Point meanPoint = calculateMeanPointFromGlob(currentGlob, pose);
+                Point meanPoint = calculateMeanPointFromGlob(currentGlob);
                 objects.push_back(meanPoint);
             }
             currentGlob.clear();
@@ -79,7 +78,7 @@ std::vector<Point> findObjects(const std::vector<LidarPoint>& points, const Pose
     }
     // the last glob has no point after it to close it
     if (currentGlob.size() >= MIN_GLOB_POINTS) {
-        objects.push_back(calculateMeanPointFromGlob(currentGlob, pose));
+        objects.push_back(calculateMeanPointFromGlob(currentGlob));
     }
     return objects;
 }

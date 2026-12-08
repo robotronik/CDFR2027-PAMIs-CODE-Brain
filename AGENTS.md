@@ -36,8 +36,8 @@ Host tests use GoogleTest: the installed one, else `tests/cmake/dependencies.cma
   At the start signal the logic sends `setPose(Config::start)` once: from then on every pose and target is in the
   table frame (mm from the table center, x across the 2000 mm width, y along the 3000 mm length, rad CCW), as on the
   main robot and the mast. Before it, poses are in the OTOS frame (origin at power-on).
-  Replies run one exchange behind. A Nop is sent every 50 ms because the ControlBoard
-  stops after 500 ms without a valid frame.
+  Replies run one exchange behind. A Nop is sent after 10 ms without a command (the ControlBoard's OTOS period),
+  which keeps the pose fresh and the ControlBoard running (it stops after 500 ms without a valid frame).
 - `wifi`: station started from `app_main` (after `nvs_flash_init`) and left on: OTA uses it at boot, the
   vision mast during a match. Reconnects whenever the link drops. Menuconfig `Wi-Fi` menu: `WIFI_SSID`
   (empty = Wi-Fi off), `WIFI_PASSWORD`. `sdkconfig` holds the credentials: never commit it.
@@ -54,7 +54,8 @@ Host tests use GoogleTest: the installed one, else `tests/cmake/dependencies.cma
 - `lidar`: RPLidar C1 on UART (460800 baud). `startLidar` checks its health and model, starts a scan, then the
   task blocks on each point and, every rotation (~500 points at 10 Hz), groups consecutive on-table points into globs
   (split on a 50 mm range jump, at least 3 points) and publishes each glob's mean point to
-  `pami.table.opponents.fromLidar` in table coordinates. Mount offsets and minimum distance TODO.
+  `pami.table.opponents.fromLidar` in table coordinates. Each point is converted with the pose when it is read; a
+  rotation with a point read without a fresh pose is not published. Mount offsets and minimum distance TODO.
   `scan.cpp` (node decoding, globs) has no IDF includes and is tested on the host.
 - `pathfinding`, `mastLink`: skeleton tasks writing their `Pami` values (hardware and protocols TODO).
   `pathfinding/path.cpp` (pure) answers a straight line to the goal.

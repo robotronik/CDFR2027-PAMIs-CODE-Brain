@@ -39,68 +39,69 @@ TEST(DecodeNode, RejectsMissingCheckBit) {
 
 static const Pose ORIGIN = {0, 0, 0};
 
-// count points one degree apart, from firstAngle, all at distance
-static void addGlob(std::vector<LidarPoint>& points, float firstAngle, int count, float distance) {
+TEST(ToTable, AheadAtOrigin) {
+    Point point = toTable({0, 300, false}, ORIGIN);
+    EXPECT_NEAR(point.x, 300, 0.01);
+    EXPECT_NEAR(point.y, 0, 0.01);
+}
+
+TEST(ToTable, ClockwiseAngles) {
+    Point point = toTable({90, 300, false}, ORIGIN);
+    EXPECT_NEAR(point.x, 0, 0.01);
+    EXPECT_NEAR(point.y, -300, 0.01);
+}
+
+TEST(ToTable, RobotPose) {
+    Point point = toTable({0, 300, false}, {100, 200, (float)M_PI / 2});
+    EXPECT_NEAR(point.x, 100, 0.01);
+    EXPECT_NEAR(point.y, 500, 0.01);
+}
+
+// count points one degree apart, from firstAngle, all at distance, robot at the origin
+static void addGlob(std::vector<ScanPoint>& points, float firstAngle, int count, float distance) {
     for (int i = 0; i < count; i++) {
-        points.push_back({fmodf(firstAngle + i, 360), distance, false});
+        LidarPoint point = {fmodf(firstAngle + i, 360), distance, false};
+        points.push_back({toTable(point, ORIGIN), distance});
     }
 }
 
 TEST(FindObjects, NoPoints) {
-    EXPECT_TRUE(findObjects({}, ORIGIN).empty());
+    EXPECT_TRUE(findObjects({}).empty());
 }
 
 // Also checks the last glob is published with no point after it
 TEST(FindObjects, OneGlobAhead) {
-    std::vector<LidarPoint> points;
+    std::vector<ScanPoint> points;
     addGlob(points, 358, 5, 300);
-    std::vector<Point> objects = findObjects(points, ORIGIN);
+    std::vector<Point> objects = findObjects(points);
     ASSERT_EQ(objects.size(), 1u);
     EXPECT_NEAR(objects[0].x, 300, 1);
     EXPECT_NEAR(objects[0].y, 0, 1);
 }
 
-TEST(FindObjects, ClockwiseAngles) {
-    std::vector<LidarPoint> points;
-    addGlob(points, 88, 5, 300);
-    std::vector<Point> objects = findObjects(points, ORIGIN);
-    ASSERT_EQ(objects.size(), 1u);
-    EXPECT_NEAR(objects[0].x, 0, 1);
-    EXPECT_NEAR(objects[0].y, -300, 1);
-}
-
 TEST(FindObjects, RangeJumpSplits) {
-    std::vector<LidarPoint> points;
+    std::vector<ScanPoint> points;
     addGlob(points, 358, 5, 300);
     addGlob(points, 3, 5, 500);
-    std::vector<Point> objects = findObjects(points, ORIGIN);
+    std::vector<Point> objects = findObjects(points);
     ASSERT_EQ(objects.size(), 2u);
     EXPECT_NEAR(objects[0].x, 300, 5);
     EXPECT_NEAR(objects[1].x, 500, 10);
 }
 
 TEST(FindObjects, SmallGlobIsNoise) {
-    std::vector<LidarPoint> points;
+    std::vector<ScanPoint> points;
     addGlob(points, 0, 2, 300);
     addGlob(points, 2, 5, 600);
-    std::vector<Point> objects = findObjects(points, ORIGIN);
+    std::vector<Point> objects = findObjects(points);
     ASSERT_EQ(objects.size(), 1u);
     EXPECT_NEAR(objects[0].x, 600, 10);
 }
 
 TEST(FindObjects, OffTablePointEndsGlob) {
-    std::vector<LidarPoint> points;
+    std::vector<ScanPoint> points;
     addGlob(points, 0, 3, 300);
     addGlob(points, 3, 1, 2000); // past the table edge
     addGlob(points, 4, 3, 300);
-    EXPECT_EQ(findObjects(points, ORIGIN).size(), 2u);
-}
-
-TEST(FindObjects, RobotPose) {
-    std::vector<LidarPoint> points;
-    addGlob(points, 358, 5, 300);
-    std::vector<Point> objects = findObjects(points, {100, 200, (float)M_PI / 2});
-    ASSERT_EQ(objects.size(), 1u);
-    EXPECT_NEAR(objects[0].x, 100, 1);
-    EXPECT_NEAR(objects[0].y, 500, 1);
+    EXPECT_EQ(findObjects(points).size(), 2u);
 }
