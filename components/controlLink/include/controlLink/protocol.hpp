@@ -25,7 +25,7 @@ constexpr uint8_t FLAG_BATTERY_LOW = 0x80;
 enum class Opcode : uint8_t {
     Nop = 0,
     Stop = 1,
-    TargetPos = 2,
+    TargetPose = 2,
     SetServo = 3,
     OtaBegin = 4,
     OtaData = 5,
@@ -52,9 +52,9 @@ uint8_t crc8(const uint8_t* bytes, int len);
 
 void encodeNop(uint8_t* frame, uint8_t seq);
 void encodeStop(uint8_t* frame, uint8_t seq);
-void encodeTargetPos(uint8_t* frame, uint8_t seq, float x, float y, float theta);
+void encodeTargetPose(uint8_t* frame, uint8_t seq, float x, float y, float theta);
 void encodeSetServo(uint8_t* frame, uint8_t seq, uint8_t id, uint8_t angleDeg);
-// Overwrites the ControlBoard's pose: same layout as TargetPos
+// Overwrites the ControlBoard's pose: same layout as TargetPose
 void encodeSetPose(uint8_t* frame, uint8_t seq, float x, float y, float theta);
 
 // false on bad magic or bad CRC

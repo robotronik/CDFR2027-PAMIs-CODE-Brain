@@ -48,8 +48,8 @@ static void encodePose(uint8_t* frame, Opcode opcode, uint8_t seq, float x, floa
     endFrame(frame);
 }
 
-void encodeTargetPos(uint8_t* frame, uint8_t seq, float x, float y, float theta) {
-    encodePose(frame, Opcode::TargetPos, seq, x, y, theta);
+void encodeTargetPose(uint8_t* frame, uint8_t seq, float x, float y, float theta) {
+    encodePose(frame, Opcode::TargetPose, seq, x, y, theta);
 }
 
 void encodeSetPose(uint8_t* frame, uint8_t seq, float x, float y, float theta) {

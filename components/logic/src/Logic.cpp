@@ -91,7 +91,7 @@ void Logic::send(const Move& move) {
     if (same) {
         return;
     }
-    bool accepted = move.stop ? link.stop() : link.setTargetPos(move.target.x, move.target.y, move.target.theta);
+    bool accepted = move.stop ? link.stop() : link.setTargetPose(move.target.x, move.target.y, move.target.theta);
     if (accepted) {
         hasSent = true;
         lastSent = move;

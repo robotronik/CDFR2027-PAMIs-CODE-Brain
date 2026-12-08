@@ -106,9 +106,9 @@ bool ControlLink::stop() {
     return queueCommand(commands, command);
 }
 
-bool ControlLink::setTargetPos(float x, float y, float theta) {
+bool ControlLink::setTargetPose(float x, float y, float theta) {
     Command command = {};
-    command.opcode = Opcode::TargetPos;
+    command.opcode = Opcode::TargetPose;
     command.x = x;
     command.y = y;
     command.theta = theta;
@@ -158,8 +158,8 @@ static void encodeCommand(uint8_t* frame, uint8_t seq, const Command& command) {
     case Opcode::Stop:
         encodeStop(frame, seq);
         break;
-    case Opcode::TargetPos:
-        encodeTargetPos(frame, seq, command.x, command.y, command.theta);
+    case Opcode::TargetPose:
+        encodeTargetPose(frame, seq, command.x, command.y, command.theta);
         break;
     case Opcode::SetPose:
         encodeSetPose(frame, seq, command.x, command.y, command.theta);
