@@ -41,6 +41,8 @@ static void lidarTask(void* arg) {
             for (const LidarPoint& p : rotation) {
                 points.push_back(toTable(p, pose));
             }
+            // TODO: rather than push a list of points to table.opponents
+            // execute an algorithm to glob points and determine actual objects
             pami.table.opponents.fromLidar.set(points);
         }
         if (point.newScan) {
