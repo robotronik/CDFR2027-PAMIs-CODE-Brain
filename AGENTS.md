@@ -52,8 +52,9 @@ Host tests use GoogleTest: the installed one, else `tests/cmake/dependencies.cma
   role from `identity.cpp`, which maps the MAC to `CONFIGS` (id, role, start pose); unknown MAC: no logic task,
   the PAMI stays still. `match.cpp`, `identity.cpp` and `Role.cpp` have no IDF includes and are tested on the host.
 - `lidar`: RPLidar C1 on UART (460800 baud). `startLidar` checks its health and model, starts a scan, then the
-  task blocks on each point and publishes every rotation (~500 points at 10 Hz) to `pami.table.opponents.fromLidar`
-  in table coordinates. Mount offsets and minimum distance TODO.
+  task blocks on each point and, every rotation (~500 points at 10 Hz), groups consecutive on-table points into globs
+  (split on a 50 mm range jump, at least 3 points) and publishes each glob's mean point to
+  `pami.table.opponents.fromLidar` in table coordinates. Mount offsets and minimum distance TODO.
 - `pathfinding`, `mastLink`: skeleton tasks writing their `Pami` values (hardware and protocols TODO).
   `pathfinding/path.cpp` (pure) answers a straight line to the goal.
 - `tools/ota-serve.sh`: builds both firmwares and serves them on port 8000 (IDF and espup sourced first).
