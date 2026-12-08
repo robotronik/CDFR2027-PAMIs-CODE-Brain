@@ -67,14 +67,9 @@ void Logic::cycle() {
     Move move = goal.pose ? driveTo(pami, *goal.pose) : STOP;
 
     // emergency stop if needed (may conflict with pathfinding, rework later?)
-    // TODO: pick either from mast or lidar, or have proper sensor fusion
-    // for opponent detection
+    // TODO: handle mast (and lidar returns empty vector for now)
     std::vector<Point> opponents;
-    std::vector<Point> fromMast;
     pami.table.opponents.fromLidar.get(&opponents, MAX_AGE);
-    if (pami.table.opponents.fromMast.get(&fromMast, MAX_AGE)) {
-        opponents.insert(opponents.end(), fromMast.begin(), fromMast.end());
-    }
     if (!move.stop && (!state.pose || mustStop(*state.pose, move.target, opponents, STOP_DISTANCE_MM))) {
         move = STOP;
     }
