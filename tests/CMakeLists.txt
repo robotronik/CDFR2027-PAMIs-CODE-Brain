@@ -6,33 +6,21 @@ enable_testing()
 include(cmake/dependencies.cmake)
 include(GoogleTest)
 
-# protocol.cpp and otaPush.cpp have no IDF includes, so they build on the host
-add_executable(testProtocol testProtocol.cpp ../components/controlLink/src/protocol.cpp)
-target_include_directories(testProtocol PRIVATE ../components/controlLink/include)
-target_link_libraries(testProtocol GTest::gtest_main)
-gtest_discover_tests(testProtocol)
+# Only files with no IDF includes are built here
+include_directories(../components/pami/include ../components/controlLink/include ../components/logic/include
+                    ../components/lidar/include)
+link_libraries(GTest::gtest_main)
 
-add_executable(testOtaPush testOtaPush.cpp ../components/controlLink/src/protocol.cpp
-                           ../components/controlLink/src/otaPush.cpp)
-target_include_directories(testOtaPush PRIVATE ../components/controlLink/include)
-target_link_libraries(testOtaPush GTest::gtest_main)
-# A missing timeout in pushImage shows up as a hang
-gtest_discover_tests(testOtaPush PROPERTIES TIMEOUT 10)
+function(add_host_test name)
+    add_executable(${name} ${ARGN})
+    # A hang (e.g. a missing timeout in pushImage) fails instead of blocking ctest
+    gtest_discover_tests(${name} PROPERTIES TIMEOUT 10)
+endfunction()
 
-add_executable(testShared testShared.cpp)
-target_include_directories(testShared PRIVATE ../components/pami/include)
-target_link_libraries(testShared GTest::gtest_main)
-gtest_discover_tests(testShared)
-
-# match.cpp, identity.cpp and Role.cpp have no IDF includes either
-add_executable(testLogic testMatch.cpp testIdentity.cpp testRole.cpp ../components/logic/src/match.cpp
-                         ../components/logic/src/identity.cpp ../components/logic/src/Role.cpp)
-target_include_directories(testLogic PRIVATE ../components/logic/include ../components/pami/include)
-target_link_libraries(testLogic GTest::gtest_main)
-gtest_discover_tests(testLogic)
-
-# scan.cpp has no IDF includes
-add_executable(testLidar testLidar.cpp ../components/lidar/src/scan.cpp)
-target_include_directories(testLidar PRIVATE ../components/lidar/include ../components/pami/include)
-target_link_libraries(testLidar GTest::gtest_main)
-gtest_discover_tests(testLidar)
+add_host_test(testProtocol testProtocol.cpp ../components/controlLink/src/protocol.cpp)
+add_host_test(testOtaPush testOtaPush.cpp ../components/controlLink/src/protocol.cpp
+              ../components/controlLink/src/otaPush.cpp)
+add_host_test(testShared testShared.cpp)
+add_host_test(testLogic testMatch.cpp testIdentity.cpp testRole.cpp ../components/logic/src/match.cpp
+              ../components/logic/src/identity.cpp ../components/logic/src/Role.cpp)
+add_host_test(testLidar testLidar.cpp ../components/lidar/src/scan.cpp)
