@@ -31,13 +31,14 @@ enum class Opcode : uint8_t {
     OtaData = 5,
     OtaEnd = 6,
     OtaConfirm = 7,
+    SetPose = 8,
 };
 
 constexpr uint8_t SEQ_OTA_DATA = 0x01;
 constexpr uint8_t SEQ_OTA_END = 0xE0;
 constexpr uint8_t SEQ_OTA_CONFIRM = 0xC0;
 
-// x, y in mm, theta in rad (counter-clockwise), world frame of the OTOS
+// x, y in mm, theta in rad (counter-clockwise). OTOS frame (origin at power-on) until SetPose, then table frame
 struct Reply {
         Status status;
         uint8_t flags;
@@ -53,6 +54,8 @@ void encodeNop(uint8_t* frame, uint8_t seq);
 void encodeStop(uint8_t* frame, uint8_t seq);
 void encodeTargetPos(uint8_t* frame, uint8_t seq, float x, float y, float theta);
 void encodeSetServo(uint8_t* frame, uint8_t seq, uint8_t id, uint8_t angleDeg);
+// Overwrites the ControlBoard's pose: same layout as TargetPos
+void encodeSetPose(uint8_t* frame, uint8_t seq, float x, float y, float theta);
 
 // false on bad magic or bad CRC
 bool decodeReply(const uint8_t* frame, Reply* reply);

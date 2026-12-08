@@ -11,7 +11,9 @@
 // The only task that commands the ControlBoard. Must outlive its task, so keep it static.
 class Logic {
     public:
-        Logic(Pami& pami, ControlLink& link, Role& role) : pami(pami), link(link), role(role) {}
+        // startPose: this PAMI's pose at the start signal, in the table frame
+        Logic(Pami& pami, ControlLink& link, Role& role, const Pose& startPose)
+            : pami(pami), link(link), role(role), startPose(startPose) {}
         bool start();
 
     private:
@@ -24,8 +26,10 @@ class Logic {
         Pami& pami;
         ControlLink& link;
         Role& role;
+        Pose startPose;
         bool started = false;
         std::chrono::steady_clock::time_point startTime;
+        bool poseSet = false;
         bool hasSent = false;
         Move lastSent = {};
         std::optional<uint8_t> servos[SERVO_COUNT];

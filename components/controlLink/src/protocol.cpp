@@ -40,12 +40,20 @@ void encodeStop(uint8_t* frame, uint8_t seq) {
 }
 
 // memcpy is enough for the floats: the wire is little-endian, like the ESP32-S3 and x86
-void encodeTargetPos(uint8_t* frame, uint8_t seq, float x, float y, float theta) {
-    beginFrame(frame, Opcode::TargetPos, seq);
+static void encodePose(uint8_t* frame, Opcode opcode, uint8_t seq, float x, float y, float theta) {
+    beginFrame(frame, opcode, seq);
     memcpy(&frame[3], &x, 4);
     memcpy(&frame[7], &y, 4);
     memcpy(&frame[11], &theta, 4);
     endFrame(frame);
+}
+
+void encodeTargetPos(uint8_t* frame, uint8_t seq, float x, float y, float theta) {
+    encodePose(frame, Opcode::TargetPos, seq, x, y, theta);
+}
+
+void encodeSetPose(uint8_t* frame, uint8_t seq, float x, float y, float theta) {
+    encodePose(frame, Opcode::SetPose, seq, x, y, theta);
 }
 
 void encodeSetServo(uint8_t* frame, uint8_t seq, uint8_t id, uint8_t angleDeg) {

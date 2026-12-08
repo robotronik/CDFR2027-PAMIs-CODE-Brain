@@ -18,6 +18,7 @@ struct Config {
         uint8_t mac[6]; // esp_read_mac(ESP_MAC_WIFI_STA), as in the OTA report
         int id;         // 1 to 4
         RoleId role;
+        // Table frame: mm from the table center, x across the 2000 mm width, y along the 3000 mm length, rad CCW
         Pose start; // TODO: for which team color, once the symmetry axis is known
         // TODO: named servo actions (servo id + angle), with the role FSMs
 };

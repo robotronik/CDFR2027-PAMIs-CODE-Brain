@@ -59,6 +59,22 @@ TEST(DecodeReply, RejectsBadCrc) {
     EXPECT_FALSE(decodeReply(frame, &reply));
 }
 
+TEST(EncodeSetPose, WritesOpcodeAndPose) {
+    uint8_t frame[FRAME_LEN];
+    encodeSetPose(frame, 3, -1500.0f, 1000.0f, -1.5f);
+    float x, y, theta;
+    memcpy(&x, &frame[3], 4);
+    memcpy(&y, &frame[7], 4);
+    memcpy(&theta, &frame[11], 4);
+    EXPECT_EQ(frame[0], MAGIC);
+    EXPECT_EQ(frame[1], static_cast<uint8_t>(Opcode::SetPose));
+    EXPECT_EQ(frame[2], 3);
+    EXPECT_EQ(x, -1500.0f);
+    EXPECT_EQ(y, 1000.0f);
+    EXPECT_EQ(theta, -1.5f);
+    EXPECT_EQ(frame[15], crc8(frame, 15));
+}
+
 TEST(EncodeOta, Begin) {
     uint8_t frame[FRAME_LEN];
     encodeOtaBegin(frame, 1, 140000);

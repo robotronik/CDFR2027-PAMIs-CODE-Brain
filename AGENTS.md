@@ -31,8 +31,11 @@ Host tests use GoogleTest: the installed one, else `tests/cmake/dependencies.cma
 - `controlLink`: SPI master to the ControlBoard + frame protocol. Wire format spec:
   [wiki](https://github.com/robotronik/CDFR2027-PAMIs-CODE-Control/wiki/BrainBoard-SPI-Protocol).
   `protocol.cpp` has no IDF includes, so `tests/` builds it on the host.
-  Only the logic calls `stop`, `setTargetPos`, `setServo` (queued, false if the queue is full).
+  Only the logic calls `stop`, `setTargetPos`, `setPose`, `setServo` (queued, false if the queue is full).
   Each reply's pose and flags go to `pami.pose` and `pami.controlFlags`.
+  At the start signal the logic sends `setPose(Config::start)` once: from then on every pose and target is in the
+  table frame (mm from the table center, x across the 2000 mm width, y along the 3000 mm length, rad CCW), as on the
+  main robot and the mast. Before it, poses are in the OTOS frame (origin at power-on).
   Replies run one exchange behind. A Nop is sent every 50 ms because the ControlBoard
   stops after 500 ms without a valid frame.
 - `wifi`: station started from `app_main` (after `nvs_flash_init`) and left on: OTA uses it at boot, the

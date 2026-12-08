@@ -115,6 +115,15 @@ bool ControlLink::setTargetPos(float x, float y, float theta) {
     return queueCommand(commands, command);
 }
 
+bool ControlLink::setPose(float x, float y, float theta) {
+    Command command = {};
+    command.opcode = Opcode::SetPose;
+    command.x = x;
+    command.y = y;
+    command.theta = theta;
+    return queueCommand(commands, command);
+}
+
 bool ControlLink::setServo(uint8_t id, uint8_t angleDeg) {
     Command command = {};
     command.opcode = Opcode::SetServo;
@@ -151,6 +160,9 @@ static void encodeCommand(uint8_t* frame, uint8_t seq, const Command& command) {
         break;
     case Opcode::TargetPos:
         encodeTargetPos(frame, seq, command.x, command.y, command.theta);
+        break;
+    case Opcode::SetPose:
+        encodeSetPose(frame, seq, command.x, command.y, command.theta);
         break;
     case Opcode::SetServo:
         encodeSetServo(frame, seq, command.servoId, command.angleDeg);

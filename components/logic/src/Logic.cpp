@@ -46,6 +46,14 @@ void Logic::cycle() {
         startTime = now;
         ESP_LOGI(TAG, "match started");
     }
+    // At the start signal the PAMI is at its start pose: from then on both boards work in the table frame
+    if (started && !poseSet) {
+        poseSet = link.setPose(startPose.x, startPose.y, startPose.theta);
+        if (!poseSet) {
+            return; // queue full: no move until it goes, the ControlBoard would read it in the old frame
+        }
+    }
+
     int64_t elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - startTime).count();
     uint8_t controlFlags = 0;
     pami.controlFlags.get(&controlFlags, MAX_AGE);

@@ -32,6 +32,8 @@ class ControlLink {
         bool stop();
         // x, y in mm, theta in rad (counter-clockwise)
         bool setTargetPos(float x, float y, float theta);
+        // Overwrites the ControlBoard's pose; every pose after it is in this frame
+        bool setPose(float x, float y, float theta);
         // id < 4, angleDeg <= 180, or the ControlBoard answers Status::BadArgument
         bool setServo(uint8_t id, uint8_t angleDeg);
         // Pushes the image to the Control and waits for it to boot it. Blocks for the whole push and holds the bus,
