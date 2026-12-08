@@ -30,3 +30,9 @@ add_executable(testLogic testMatch.cpp testIdentity.cpp testRole.cpp ../componen
 target_include_directories(testLogic PRIVATE ../components/logic/include ../components/pami/include)
 target_link_libraries(testLogic GTest::gtest_main)
 gtest_discover_tests(testLogic)
+
+# scan.cpp has no IDF includes
+add_executable(testLidar testLidar.cpp ../components/lidar/src/scan.cpp)
+target_include_directories(testLidar PRIVATE ../components/lidar/include ../components/pami/include)
+target_link_libraries(testLidar GTest::gtest_main)
+gtest_discover_tests(testLidar)

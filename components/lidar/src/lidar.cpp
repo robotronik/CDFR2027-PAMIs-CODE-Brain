@@ -104,20 +104,6 @@ bool initLidar(const LidarPins& pins) {
     return request(LidarCommand::SCAN, SCAN_TYPE, nullptr, sizeof(ResponseDataNode));
 }
 
-// Checks the node's sync and check bits, then converts it. False if the node is misaligned.
-static bool decodeData(const ResponseDataNode& node, LidarPoint& point) {
-    bool start = node.syncAndQuality & 0x1;
-    bool inverseStart = node.syncAndQuality & 0x2;
-    bool check = node.angle & 0x1;
-    if (start == inverseStart || !check) {
-        return false;
-    }
-    point.angle = (node.angle >> 1) / 64.0f;
-    point.distance = node.distance / 4.0f;
-    point.newScan = start;
-    return true;
-}
-
 bool readPoint(LidarPoint& point) {
     ResponseDataNode node;
     uint8_t* bytes = (uint8_t*)&node;
@@ -125,7 +111,7 @@ bool readPoint(LidarPoint& point) {
         return false;
     }
     // Misaligned in the stream: drop the oldest byte and read one more
-    while (!decodeData(node, point)) {
+    while (!decodeNode(node, point)) {
         memmove(bytes, bytes + 1, sizeof(node) - 1);
         if (!readBytes(bytes + sizeof(node) - 1, 1)) {
             return false;

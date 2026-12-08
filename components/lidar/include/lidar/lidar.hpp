@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "driver/gpio.h"
+#include "lidar/scan.hpp"
 
 struct LidarPins {
         gpio_num_t tx;
@@ -37,13 +38,6 @@ struct __attribute__((packed)) ResponseDescriptor {
 };
 static_assert(sizeof(ResponseDescriptor) == 7);
 
-struct __attribute__((packed)) ResponseDataNode {
-        uint8_t syncAndQuality; // 8:2 quality 1:0 s/!s
-        uint16_t angle;
-        uint16_t distance;
-};
-static_assert(sizeof(ResponseDataNode) == 5);
-
 struct __attribute__((packed)) HealthResponse {
         uint8_t status; // 0 good, 1 warning, 2 error
         uint16_t errorCode;
@@ -57,12 +51,6 @@ struct __attribute__((packed)) InfoResponse {
         uint8_t serial[16];
 };
 static_assert(sizeof(InfoResponse) == 20);
-
-struct LidarPoint {
-        float angle;    // degrees, clockwise seen from above
-        float distance; // mm, 0 = no measurement
-        bool newScan;   // first point of a new rotation
-};
 
 // Checks the lidar is a healthy C1, then starts a scan. False if anything fails.
 bool initLidar(const LidarPins& pins);

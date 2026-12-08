@@ -55,6 +55,7 @@ Host tests use GoogleTest: the installed one, else `tests/cmake/dependencies.cma
   task blocks on each point and, every rotation (~500 points at 10 Hz), groups consecutive on-table points into globs
   (split on a 50 mm range jump, at least 3 points) and publishes each glob's mean point to
   `pami.table.opponents.fromLidar` in table coordinates. Mount offsets and minimum distance TODO.
+  `scan.cpp` (node decoding, globs) has no IDF includes and is tested on the host.
 - `pathfinding`, `mastLink`: skeleton tasks writing their `Pami` values (hardware and protocols TODO).
   `pathfinding/path.cpp` (pure) answers a straight line to the goal.
 - `tools/ota-serve.sh`: builds both firmwares and serves them on port 8000 (IDF and espup sourced first).
