@@ -14,12 +14,23 @@
 
 static const char* TAG = "main";
 
+// Debug: false = not started. To turn off Wi-Fi and OTA, empty WIFI_SSID in menuconfig
+static constexpr bool DEBUG_ENABLE_CONTROL_LINK = true; // if false, set DEBUG_ENABLE_LOGIC to false too
+static constexpr bool DEBUG_ENABLE_MAST_LINK = true;
+static constexpr bool DEBUG_ENABLE_LIDAR = true; // if false, no obstacle avoidance
+static constexpr bool DEBUG_ENABLE_PATHFINDING = true;
+static constexpr bool DEBUG_ENABLE_LOGIC = true;
+
 extern "C" void app_main(void) {
     ESP_LOGI(TAG, "BrainBoard starting");
+    if (!DEBUG_ENABLE_CONTROL_LINK || !DEBUG_ENABLE_MAST_LINK || !DEBUG_ENABLE_LIDAR ||
+        !DEBUG_ENABLE_PATHFINDING || !DEBUG_ENABLE_LOGIC) {
+        ESP_LOGW(TAG, "debug: some tasks are disabled in main.cpp");
+    }
 
     static Pami pami;
     static ControlLink controlLink(pami);
-    if (!controlLink.start(CONTROL_LINK_PINS)) {
+    if (DEBUG_ENABLE_CONTROL_LINK && !controlLink.start(CONTROL_LINK_PINS)) {
         ESP_LOGE(TAG, "control link failed to start");
     }
 
@@ -40,13 +51,13 @@ extern "C" void app_main(void) {
     if (!startOta(controlLink)) {
         ESP_LOGE(TAG, "ota failed to start");
     }
-    if (!startMastLink(pami)) {
+    if (DEBUG_ENABLE_MAST_LINK && !startMastLink(pami)) {
         ESP_LOGE(TAG, "mast link failed to start");
     }
-    if (!startLidar(pami, LIDAR_PINS)) {
+    if (DEBUG_ENABLE_LIDAR && !startLidar(pami, LIDAR_PINS)) {
         ESP_LOGE(TAG, "lidar failed to start");
     }
-    if (!startPathfinding(pami)) {
+    if (DEBUG_ENABLE_PATHFINDING && !startPathfinding(pami)) {
         ESP_LOGE(TAG, "pathfinding failed to start");
     }
 
@@ -65,7 +76,7 @@ extern "C" void app_main(void) {
     static Defender defender;
     Role& role = config->role == RoleId::Attacker ? static_cast<Role&>(attacker) : defender;
     static LogicTask logicTask(pami, controlLink, role, config->start);
-    if (!logicTask.start()) {
+    if (DEBUG_ENABLE_LOGIC && !logicTask.start()) {
         ESP_LOGE(TAG, "logic failed to start");
     }
 }

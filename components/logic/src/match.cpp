@@ -13,6 +13,20 @@ Phase matchPhase(bool started, int64_t elapsedMs) {
     return Phase::Finished;
 }
 
+const char* phaseName(Phase phase) {
+    switch (phase) {
+        case Phase::Waiting:
+            return "waiting";
+        case Phase::Stable:
+            return "stable";
+        case Phase::Attack:
+            return "attack";
+        case Phase::Finished:
+            return "finished";
+    }
+    return "?";
+}
+
 bool mustStop(const Pose& pose, const Pose& target, const std::vector<Point>& opponents, float stopDistanceMm) {
     float moveX = target.x - pose.x;
     float moveY = target.y - pose.y;

@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 
+#include <atomic>
 #include <chrono>
 #include <vector>
 
@@ -41,6 +42,8 @@ constexpr std::chrono::milliseconds MAX_AGE{500};
 struct Pami {
         Shared<Pose> pose;            // ControlLink, from the last ControlBoard reply
         Shared<uint8_t> controlFlags; // ControlLink, FLAG_* of controlLink/protocol.hpp
+        // Set by ControlLink, cleared by the logic: FLAG_RESTARTED lasts one reply, the logic could miss it
+        std::atomic<bool> controlRestarted{false};
         TableState table;
         Shared<Pose> goal;             // logic
         Shared<Trajectory> trajectory; // pathfinding

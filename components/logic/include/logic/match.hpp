@@ -23,5 +23,7 @@ constexpr int64_t STOP_MS = 99000;
 // elapsedMs: time since the start signal, ignored while !started
 Phase matchPhase(bool started, int64_t elapsedMs);
 
+const char* phaseName(Phase phase);
+
 // True if an opponent is within stopDistanceMm of pose and ahead of the move from pose to target
 bool mustStop(const Pose& pose, const Pose& target, const std::vector<Point>& opponents, float stopDistanceMm);

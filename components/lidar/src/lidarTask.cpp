@@ -13,6 +13,13 @@ static constexpr int PRIORITY = 8; // below the logic, above the pathfinding
 // TODO: measure on the robot. Closer points are the PAMI itself, and would make mustStop block every move
 static constexpr float MIN_DISTANCE_MM = 0.0f;
 
+static void logObjects(const std::vector<Point>& objects) {
+    ESP_LOGD(TAG, "%u objects", (unsigned)objects.size());
+    for (const Point& object : objects) {
+        ESP_LOGD(TAG, "object at x %.0f mm y %.0f mm", object.x, object.y);
+    }
+}
+
 static void lidarTask(void* arg) {
     Pami& pami = *(Pami*)arg;
     std::vector<ScanPoint> rotation;
@@ -25,7 +32,9 @@ static void lidarTask(void* arg) {
         if (point.newScan) {
             if (rotationValid) {
                 if (!rotation.empty()) {
-                    pami.table.opponents.fromLidar.set(findObjects(rotation));
+                    std::vector<Point> objects = findObjects(rotation);
+                    pami.table.opponents.fromLidar.set(objects);
+                    logObjects(objects);
                 }
             }
             rotation.clear();

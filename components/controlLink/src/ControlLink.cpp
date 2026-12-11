@@ -192,12 +192,19 @@ void ControlLink::handleReply(uint8_t seq, bool first) {
     }
     pami.pose.set({reply.x, reply.y, reply.theta});
     pami.controlFlags.set(reply.flags);
-    ESP_LOGD(TAG, "status %u flags%s%s%s x %.1f mm y %.1f mm theta %.3f rad",
-             static_cast<unsigned>(reply.status),
-             (reply.flags & FLAG_RESTARTED) ? " RESTARTED" : "",
-             (reply.flags & FLAG_ODOMETRY_NOT_READY) ? " ODOMETRY_NOT_READY" : "",
-             (reply.flags & FLAG_BATTERY_LOW) ? " BATTERY_LOW" : "",
-             reply.x, reply.y, reply.theta);
+    if (reply.flags & FLAG_RESTARTED) {
+        pami.controlRestarted = true;
+    }
+    if (reply.flags != lastFlags) {
+        ESP_LOGW(TAG, "flags:%s%s%s%s",
+                 (reply.flags & FLAG_RESTARTED) ? " RESTARTED" : "",
+                 (reply.flags & FLAG_ODOMETRY_NOT_READY) ? " ODOMETRY_NOT_READY" : "",
+                 (reply.flags & FLAG_BATTERY_LOW) ? " BATTERY_LOW" : "",
+                 reply.flags == 0 ? " none" : "");
+        lastFlags = reply.flags;
+    }
+    ESP_LOGD(TAG, "status %u x %.1f mm y %.1f mm theta %.3f rad", static_cast<unsigned>(reply.status), reply.x, reply.y,
+             reply.theta);
 }
 
 void ControlLink::run() {

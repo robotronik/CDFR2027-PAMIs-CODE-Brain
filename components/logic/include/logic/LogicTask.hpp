@@ -35,6 +35,8 @@ class LogicTask {
         Pose startPose;
         bool started = false;
         std::chrono::steady_clock::time_point startTime;
+        Phase lastPhase = Phase::Waiting;
+        bool emergencyStop = false;
         bool poseSet = false;
         bool hasSent = false;
         Move lastSent = {};

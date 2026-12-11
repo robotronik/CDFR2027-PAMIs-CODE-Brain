@@ -58,7 +58,6 @@ void LogicTask::cycle() {
     if (!started && otaFinished() && startSignal()) {
         started = true;
         startTime = now;
-        ESP_LOGI(TAG, "match started");
     }
     // At the start signal the PAMI is at its start pose: from then on both boards work in the table frame
     if (started && !poseSet) {
@@ -69,9 +68,13 @@ void LogicTask::cycle() {
     }
 
     int64_t elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - startTime).count();
-    uint8_t controlFlags = 0;
-    pami.controlFlags.get(&controlFlags, MAX_AGE);
-    if (controlFlags & FLAG_RESTARTED) {
+    Phase phase = matchPhase(started, elapsedMs);
+    if (phase != lastPhase) {
+        ESP_LOGI(TAG, "phase: %s", phaseName(phase));
+        lastPhase = phase;
+    }
+
+    if (pami.controlRestarted.exchange(false)) {
         hasSent = false; // the ControlBoard lost its target and servo angles
         for (std::optional<uint8_t>& servo : servos) {
             servo.reset();
@@ -84,29 +87,42 @@ void LogicTask::cycle() {
         state.pose = pose;
     }
     std::copy(std::begin(servos), std::end(servos), std::begin(state.servos));
-    Goal goal = role.run(matchPhase(started, elapsedMs), state);
+    Goal goal = role.run(phase, state);
 
     Move move = goal.pose ? driveTo(pami, *goal.pose) : STOP;
 
     // emergency stop if needed (may conflict with pathfinding, rework later?)
-    // TODO: handle mast (and lidar returns empty vector for now)
+    // TODO: handle mast
     std::vector<Point> opponents;
     pami.table.opponents.fromLidar.get(&opponents, MAX_AGE);
-    if (!move.stop && (!state.pose || mustStop(*state.pose, move.target, opponents, STOP_DISTANCE_MM))) {
+    bool blocked = !move.stop && (!state.pose || mustStop(*state.pose, move.target, opponents, STOP_DISTANCE_MM));
+    if (blocked) {
         move = STOP;
     }
+    if (blocked && !emergencyStop) {
+        ESP_LOGW(TAG, "emergency stop: %s", state.pose ? "opponent ahead" : "no pose");
+    } else if (!blocked && emergencyStop) {
+        ESP_LOGI(TAG, "emergency stop ended");
+    }
+    emergencyStop = blocked;
     send(move);
     sendServos(goal);
 }
 
+static bool isSameMove(const Move& a, const Move& b) {
+    if (a.stop || b.stop) {
+        return a.stop == b.stop;
+    }
+    return samePose(a.target, b.target);
+}
+
 // Sends only a changed move. A command the queue dropped is not recorded, so it is sent again next cycle.
 void LogicTask::send(const Move& move) {
-    bool same = hasSent && move.stop == lastSent.stop && (move.stop || samePose(move.target, lastSent.target));
-    if (same) {
+    if (hasSent && isSameMove(move, lastSent)) {
         return;
     }
-    bool accepted = move.stop ? link.stop() : link.setTargetPose(move.target.x, move.target.y, move.target.theta);
-    if (accepted) {
+    bool isMoveQueued = move.stop ? link.stop() : link.setTargetPose(move.target.x, move.target.y, move.target.theta);
+    if (isMoveQueued) {
         hasSent = true;
         lastSent = move;
     }

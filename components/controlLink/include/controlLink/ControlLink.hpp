@@ -23,7 +23,7 @@ struct ControlLinkPins {
 
 // SPI master link to the ControlBoard. Must outlive its task, so keep it static.
 // Commands are queued and sent on the next exchange; they return false if the queue is full.
-// Each reply's pose and flags go to pami.pose and pami.controlFlags.
+// Each reply's pose and flags go to pami.pose and pami.controlFlags, a restart also to pami.controlRestarted.
 class ControlLink {
     public:
         explicit ControlLink(Pami& pami) : pami(pami) {}
@@ -56,6 +56,7 @@ class ControlLink {
         SemaphoreHandle_t ready = nullptr;
         QueueHandle_t commands = nullptr;
         SemaphoreHandle_t bus = nullptr; // held by run() per exchange and by pushImage for a whole push
+        uint8_t lastFlags = 0;
         WORD_ALIGNED_ATTR uint8_t txFrame[FRAME_LEN];
         WORD_ALIGNED_ATTR uint8_t rxFrame[FRAME_LEN];
 };
