@@ -1,4 +1,4 @@
-#include "logic/Logic.hpp"
+#include "logic/LogicTask.hpp"
 
 #include <algorithm>
 
@@ -27,7 +27,7 @@ static Move driveTo(Pami& pami, const Pose& goal) {
     return {false, trajectory.points.front()};
 }
 
-bool Logic::start() {
+bool LogicTask::start() {
     if (xTaskCreatePinnedToCore(taskEntry, "logic", 4096, this, PRIORITY, nullptr, 1) != pdPASS) {
         ESP_LOGE(TAG, "cannot create task");
         return false;
@@ -35,11 +35,11 @@ bool Logic::start() {
     return true;
 }
 
-void Logic::taskEntry(void* self) {
-    static_cast<Logic*>(self)->run();
+void LogicTask::taskEntry(void* self) {
+    static_cast<LogicTask*>(self)->run();
 }
 
-void Logic::run() {
+void LogicTask::run() {
     TickType_t lastWake = xTaskGetTickCount();
     while (true) {
         cycle();
@@ -52,7 +52,7 @@ static bool startSignal() {
     return false;
 }
 
-void Logic::cycle() {
+void LogicTask::cycle() {
     std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
     // A Control push holds the SPI bus, so the match waits for the OTA task
     if (!started && otaFinished() && startSignal()) {
@@ -100,7 +100,7 @@ void Logic::cycle() {
 }
 
 // Sends only a changed move. A command the queue dropped is not recorded, so it is sent again next cycle.
-void Logic::send(const Move& move) {
+void LogicTask::send(const Move& move) {
     bool same = hasSent && move.stop == lastSent.stop && (move.stop || samePose(move.target, lastSent.target));
     if (same) {
         return;
@@ -112,7 +112,7 @@ void Logic::send(const Move& move) {
     }
 }
 
-void Logic::sendServos(const Goal& goal) {
+void LogicTask::sendServos(const Goal& goal) {
     for (uint8_t id = 0; id < SERVO_COUNT; id++) {
         if (goal.servos[id] && goal.servos[id] != servos[id] && link.setServo(id, *goal.servos[id])) {
             servos[id] = goal.servos[id];

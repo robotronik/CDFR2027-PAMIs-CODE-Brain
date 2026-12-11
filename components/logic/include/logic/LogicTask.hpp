@@ -15,10 +15,10 @@ struct Move {
 constexpr Move STOP = {true, {}};
 
 // The only task that commands the ControlBoard. Must outlive its task, so keep it static.
-class Logic {
+class LogicTask {
     public:
         // startPose: this PAMI's pose at the start signal, in the table frame
-        Logic(Pami& pami, ControlLink& link, Role& role, const Pose& startPose)
+        LogicTask(Pami& pami, ControlLink& link, Role& role, const Pose& startPose)
             : pami(pami), link(link), role(role), startPose(startPose) {}
         bool start();
 

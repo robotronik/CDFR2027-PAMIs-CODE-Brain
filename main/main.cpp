@@ -5,7 +5,7 @@
 #include "logic/Attacker.hpp"
 #include "logic/Defender.hpp"
 #include "logic/identity.hpp"
-#include "logic/Logic.hpp"
+#include "logic/LogicTask.hpp"
 #include "mastLink/mastLink.hpp"
 #include "nvs_flash.h"
 #include "ota/ota.hpp"
@@ -64,8 +64,8 @@ extern "C" void app_main(void) {
     static Attacker attacker;
     static Defender defender;
     Role& role = config->role == RoleId::Attacker ? static_cast<Role&>(attacker) : defender;
-    static Logic logic(pami, controlLink, role, config->start);
-    if (!logic.start()) {
+    static LogicTask logicTask(pami, controlLink, role, config->start);
+    if (!logicTask.start()) {
         ESP_LOGE(TAG, "logic failed to start");
     }
 }
