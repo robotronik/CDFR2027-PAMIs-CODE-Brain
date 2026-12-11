@@ -41,7 +41,6 @@ constexpr std::chrono::milliseconds MAX_AGE{500};
 // State the tasks share. One writer per field; only the logic commands the ControlBoard.
 struct Pami {
         Shared<Pose> pose;            // ControlLink, from the last ControlBoard reply
-        Shared<uint8_t> controlFlags; // ControlLink, FLAG_* of controlLink/protocol.hpp
         // Set by ControlLink, cleared by the logic: FLAG_RESTARTED lasts one reply, the logic could miss it
         std::atomic<bool> controlRestarted{false};
         TableState table;

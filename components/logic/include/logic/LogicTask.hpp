@@ -26,6 +26,12 @@ class LogicTask {
         static void taskEntry(void* self);
         void run();
         void cycle();
+        void updateStart(std::chrono::steady_clock::time_point now);
+        bool sendStartPose();
+        Phase updatePhase(std::chrono::steady_clock::time_point now);
+        void handleRestart();
+        RobotState readState();
+        Move applyEmergencyStop(const Move& move, const RobotState& state);
         void send(const Move& move);
         void sendServos(const Goal& goal);
 

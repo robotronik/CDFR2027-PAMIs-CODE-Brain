@@ -9,7 +9,7 @@
 
 static const char* TAG = "lidar";
 
-static constexpr uart_port_t uart_num = UART_NUM_2;
+static constexpr uart_port_t UART_PORT = UART_NUM_2;
 static constexpr TickType_t TIMEOUT = pdMS_TO_TICKS(2000); // Slamtec SDK default
 
 // Response types, from the descriptor's last byte
@@ -21,8 +21,8 @@ static constexpr uint8_t HEALTH_ERROR = 2;
 static constexpr uint8_t C1_MAJOR_MODEL = 4;
 
 static void initUart(const LidarPins& pins) {
-    const int uart_buffer_size = (1024 * 2);
-    ESP_ERROR_CHECK(uart_driver_install(uart_num, uart_buffer_size, uart_buffer_size, 0, nullptr, 0));
+    const int uartBufferSize = (1024 * 2);
+    ESP_ERROR_CHECK(uart_driver_install(UART_PORT, uartBufferSize, uartBufferSize, 0, nullptr, 0));
 
     uart_config_t uart_config = {
         .baud_rate = 460800, // RPLidar C1
@@ -34,25 +34,25 @@ static void initUart(const LidarPins& pins) {
         .source_clk = UART_SCLK_DEFAULT,
         .flags = {},
     };
-    ESP_ERROR_CHECK(uart_param_config(uart_num, &uart_config));
-    ESP_ERROR_CHECK(uart_set_pin(uart_num, pins.tx, pins.rx, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE));
+    ESP_ERROR_CHECK(uart_param_config(UART_PORT, &uart_config));
+    ESP_ERROR_CHECK(uart_set_pin(UART_PORT, pins.tx, pins.rx, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE));
 }
 
-static bool writeRequest(LidarCommand command) {
+static inline bool writeRequest(LidarCommand command) {
     Request request;
     request.command = command;
-    return uart_write_bytes(uart_num, &request, sizeof(request)) == sizeof(request);
+    return uart_write_bytes(UART_PORT, &request, sizeof(request)) == sizeof(request);
 }
 
 static bool readBytes(void* out, size_t len) {
-    if (uart_read_bytes(uart_num, out, len, TIMEOUT) != (int)len) {
+    if (uart_read_bytes(UART_PORT, out, len, TIMEOUT) != (int)len) {
         ESP_LOGE(TAG, "no answer");
         return false;
     }
     return true;
 }
 
-static bool request(LidarCommand command, uint8_t type, void* out, uint32_t size) {
+static bool sendCommand(LidarCommand command, uint8_t type, void* out, uint32_t size) {
     if (!writeRequest(command)) {
         ESP_LOGE(TAG, "could not send command 0x%02x", (unsigned)command);
         return false;
@@ -69,17 +69,9 @@ static bool request(LidarCommand command, uint8_t type, void* out, uint32_t size
     return out == nullptr || readBytes(out, size);
 }
 
-// call in startLidar
-bool initLidar(const LidarPins& pins) {
-    initUart(pins);
-
-    // ensure no scan is in progress
-    writeRequest(LidarCommand::STOP);
-    vTaskDelay(pdMS_TO_TICKS(10));
-    uart_flush_input(uart_num);
-
+static bool checkHealth() {
     HealthResponse health;
-    if (!request(LidarCommand::GET_HEALTH, HEALTH_TYPE, &health, sizeof(health))) {
+    if (!sendCommand(LidarCommand::GET_HEALTH, HEALTH_TYPE, &health, sizeof(health))) {
         return false;
     }
     if (health.status == HEALTH_ERROR) {
@@ -89,9 +81,12 @@ bool initLidar(const LidarPins& pins) {
     if (health.status != 0) {
         ESP_LOGW(TAG, "health warning, code 0x%04x", health.errorCode);
     }
+    return true;
+}
 
+static bool checkModel() {
     InfoResponse info;
-    if (!request(LidarCommand::GET_INFO, INFO_TYPE, &info, sizeof(info))) {
+    if (!sendCommand(LidarCommand::GET_INFO, INFO_TYPE, &info, sizeof(info))) {
         return false;
     }
     ESP_LOGI(TAG, "model %u.%u, firmware %u.%02u, hardware %u", info.model >> 4, info.model & 0xF,
@@ -100,8 +95,25 @@ bool initLidar(const LidarPins& pins) {
         ESP_LOGE(TAG, "not a C1");
         return false;
     }
+    return true;
+}
 
-    return request(LidarCommand::SCAN, SCAN_TYPE, nullptr, sizeof(ResponseDataNode));
+// call in startLidar
+bool initLidar(const LidarPins& pins) {
+    initUart(pins);
+
+    // ensure no scan is in progress
+    writeRequest(LidarCommand::STOP);
+    vTaskDelay(pdMS_TO_TICKS(10));
+    uart_flush_input(UART_PORT);
+
+    if (!checkHealth()) {
+        return false;
+    }
+    if (!checkModel()) {
+        return false;
+    }
+    return sendCommand(LidarCommand::SCAN, SCAN_TYPE, nullptr, sizeof(ResponseDataNode));
 }
 
 bool readPoint(LidarPoint& point) {

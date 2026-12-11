@@ -20,6 +20,9 @@ These rules apply to new and edited code; don't rewrite old code just for style.
 - Classes, structs and enums: PascalCase (`DriveControl`, `Pose`). Enums are `enum class`, values PascalCase (`Phase::Waiting`).
 - Functions and variables: camelCase (`moveServoAndWait`).
 - Constants and macros: UPPER_SNAKE (`SERVO_NUM_6`). Use `constexpr` for new constants.
+- Booleans and predicates read as a question (`isSameMove`, `hasSent`). A function that blocks says so (`waitForHandshake`).
+- A class that holds a task ends in `Task` (`LogicTask`).
+- No bare numbers in the logic: name them (`CHUNK_BYTES`, `STACK_BYTES`).
 - Files: named after their class (`Lidar.cpp`) or module (`navigation.cpp`). New headers: `.hpp`.
 - Component folders: camelCase (`controlLink`).
 
@@ -27,13 +30,17 @@ These rules apply to new and edited code; don't rewrite old code just for style.
 
 - `#pragma once`; include as `"module/File.hpp"`.
 - Pass dependencies through constructors or function arguments, not new globals.
-- Short functions, early returns, at most ~3 levels of nesting.
+- Short functions, early returns, at most ~3 levels of nesting. One job per function: a long one becomes a list of calls.
+- File-local functions with a body of about 4 lines or fewer are `static inline`. Not the ones whose address is passed
+  (task entry points, event handlers).
+- No long one-liners that combine several conditions. Name each condition (`bool insideWidth = ...`) or use one `if`
+  per step.
 
 ## Output and comments
 
 - Log with `ESP_LOGD` / `ESP_LOGI` / `ESP_LOGW` / `ESP_LOGE` and a `static const char* TAG` per file,
   never `printf` or `std::cout`.
-- English names and comments. Comment *why*, not what.
+- English names and comments. Keep comments to a minimum: only the non-obvious why, in one short line.
 
 ## Formatting
 

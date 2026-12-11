@@ -8,6 +8,8 @@ static const char* TAG = "mastLink";
 
 static constexpr int PERIOD_MS = 100;
 static constexpr int PRIORITY = 4; // below ControlLink (5), above the OTA (1)
+static constexpr int STACK_BYTES = 4096;
+static constexpr int CORE = 0;
 
 static void mastLinkTask(void* arg) {
     Pami& pami = *(Pami*)arg;
@@ -25,7 +27,7 @@ static void mastLinkTask(void* arg) {
 }
 
 bool startMastLink(Pami& pami) {
-    if (xTaskCreatePinnedToCore(mastLinkTask, "mastLink", 4096, &pami, PRIORITY, nullptr, 0) != pdPASS) {
+    if (xTaskCreatePinnedToCore(mastLinkTask, "mastLink", STACK_BYTES, &pami, PRIORITY, nullptr, CORE) != pdPASS) {
         ESP_LOGE(TAG, "cannot create task");
         return false;
     }

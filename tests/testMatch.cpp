@@ -15,6 +15,13 @@ TEST(MatchPhase, Boundaries) {
     EXPECT_EQ(matchPhase(true, 200000), Phase::Finished);
 }
 
+TEST(PhaseName, NamesEveryPhase) {
+    EXPECT_STREQ(phaseName(Phase::Waiting), "waiting");
+    EXPECT_STREQ(phaseName(Phase::Stable), "stable");
+    EXPECT_STREQ(phaseName(Phase::Attack), "attack");
+    EXPECT_STREQ(phaseName(Phase::Finished), "finished");
+}
+
 static const Pose ORIGIN = {0, 0, 0};
 static const Pose EAST = {1000, 0, 0};
 

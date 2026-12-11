@@ -13,6 +13,9 @@ static const int EXCHANGE_PERIOD_MS = 10; // the ControlBoard reads the OTOS eve
 static const int HANDSHAKE_TIMEOUT_MS = 100;
 static const int COMMAND_QUEUE_DEPTH = 8;
 static const int PUSH_BUS_TIMEOUT_MS = 2000;
+static const int STACK_BYTES = 4096;
+static const int PRIORITY = 5;
+static const int CORE = 0;
 
 struct Command {
         Opcode opcode;
@@ -23,48 +26,41 @@ struct Command {
         uint8_t angleDeg;
 };
 
-bool ControlLink::start(const ControlLinkPins& pins) {
-    this->pins = pins;
-
-    spi_bus_config_t bus = {};
-    bus.mosi_io_num = pins.mosi;
-    bus.miso_io_num = pins.miso;
-    bus.sclk_io_num = pins.sclk;
-    bus.quadwp_io_num = -1;
-    bus.quadhd_io_num = -1;
-    bus.max_transfer_sz = FRAME_LEN;
-    esp_err_t err = spi_bus_initialize(SPI2_HOST, &bus, SPI_DMA_CH_AUTO);
+bool ControlLink::initSpi() {
+    spi_bus_config_t busConfig = {};
+    busConfig.mosi_io_num = pins.mosi;
+    busConfig.miso_io_num = pins.miso;
+    busConfig.sclk_io_num = pins.sclk;
+    busConfig.quadwp_io_num = -1;
+    busConfig.quadhd_io_num = -1;
+    busConfig.max_transfer_sz = FRAME_LEN;
+    esp_err_t err = spi_bus_initialize(SPI2_HOST, &busConfig, SPI_DMA_CH_AUTO);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "spi_bus_initialize failed: %s", esp_err_to_name(err));
         return false;
     }
 
-    spi_device_interface_config_t dev = {};
-    dev.mode = 0;
-    dev.clock_speed_hz = 1000000; // conservative for the first wiring test
-    dev.spics_io_num = pins.cs;
-    dev.queue_size = 1;
-    err = spi_bus_add_device(SPI2_HOST, &dev, &device);
+    spi_device_interface_config_t deviceConfig = {};
+    deviceConfig.mode = 0;
+    deviceConfig.clock_speed_hz = 1000000; // conservative for the first wiring test
+    deviceConfig.spics_io_num = pins.cs;
+    deviceConfig.queue_size = 1;
+    err = spi_bus_add_device(SPI2_HOST, &deviceConfig, &device);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "spi_bus_add_device failed: %s", esp_err_to_name(err));
         return false;
     }
+    return true;
+}
 
-    ready = xSemaphoreCreateBinary();
-    commands = xQueueCreate(COMMAND_QUEUE_DEPTH, sizeof(Command));
-    this->bus = xSemaphoreCreateMutex();
-    if (this->bus == nullptr || ready == nullptr || commands == nullptr) {
-        ESP_LOGE(TAG, "out of memory");
-        return false;
-    }
-
-    gpio_config_t handshake = {};
-    handshake.pin_bit_mask = 1ULL << pins.handshake;
-    handshake.mode = GPIO_MODE_INPUT;
+bool ControlLink::initHandshake() {
+    gpio_config_t handshakeConfig = {};
+    handshakeConfig.pin_bit_mask = 1ULL << pins.handshake;
+    handshakeConfig.mode = GPIO_MODE_INPUT;
     // Keeps the line low (not ready) when no ControlBoard is plugged in
-    handshake.pull_down_en = GPIO_PULLDOWN_ENABLE;
-    handshake.intr_type = GPIO_INTR_POSEDGE;
-    err = gpio_config(&handshake);
+    handshakeConfig.pull_down_en = GPIO_PULLDOWN_ENABLE;
+    handshakeConfig.intr_type = GPIO_INTR_POSEDGE;
+    esp_err_t err = gpio_config(&handshakeConfig);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "gpio_config failed: %s", esp_err_to_name(err));
         return false;
@@ -80,8 +76,27 @@ bool ControlLink::start(const ControlLinkPins& pins) {
         ESP_LOGE(TAG, "gpio_isr_handler_add failed: %s", esp_err_to_name(err));
         return false;
     }
+    return true;
+}
 
-    if (xTaskCreatePinnedToCore(taskEntry, "controlLink", 4096, this, 5, nullptr, 0) != pdPASS) {
+bool ControlLink::start(const ControlLinkPins& pins) {
+    this->pins = pins;
+    if (!initSpi()) {
+        return false;
+    }
+
+    ready = xSemaphoreCreateBinary();
+    commands = xQueueCreate(COMMAND_QUEUE_DEPTH, sizeof(Command));
+    bus = xSemaphoreCreateMutex();
+    if (bus == nullptr || ready == nullptr || commands == nullptr) {
+        ESP_LOGE(TAG, "out of memory");
+        return false;
+    }
+
+    if (!initHandshake()) {
+        return false;
+    }
+    if (xTaskCreatePinnedToCore(taskEntry, "controlLink", STACK_BYTES, this, PRIORITY, nullptr, CORE) != pdPASS) {
         ESP_LOGE(TAG, "cannot create task");
         return false;
     }
@@ -142,13 +157,13 @@ void IRAM_ATTR ControlLink::onHandshake(void* self) {
     portYIELD_FROM_ISR(woken);
 }
 
-bool ControlLink::handshakeReady() {
+bool ControlLink::waitForHandshake() {
     // Already high: the slave armed before our ISR existed (e.g. both boards booting)
     return xSemaphoreTake(ready, pdMS_TO_TICKS(HANDSHAKE_TIMEOUT_MS)) == pdTRUE || gpio_get_level(pins.handshake) == 1;
 }
 
 void ControlLink::waitForControlBoard() {
-    while (!handshakeReady()) {
+    while (!waitForHandshake()) {
         ESP_LOGW(TAG, "ControlBoard not ready");
     }
 }
@@ -191,7 +206,6 @@ void ControlLink::handleReply(uint8_t seq, bool first) {
         }
     }
     pami.pose.set({reply.x, reply.y, reply.theta});
-    pami.controlFlags.set(reply.flags);
     if (reply.flags & FLAG_RESTARTED) {
         pami.controlRestarted = true;
     }
@@ -248,7 +262,7 @@ struct ControlLink::SpiOtaPort : OtaPort {
         SpiOtaPort(ControlLink& link, const esp_partition_t* image) : link(link), image(image) {}
 
         bool exchange(const uint8_t* tx, uint8_t* rx) override {
-            if (!link.handshakeReady()) {
+            if (!link.waitForHandshake()) {
                 return false;
             }
             memcpy(link.txFrame, tx, FRAME_LEN); // the caller's buffers may not be DMA-capable

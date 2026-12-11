@@ -9,11 +9,13 @@
 static const char* TAG = "lidar";
 
 static constexpr int PRIORITY = 8; // below the logic, above the pathfinding
+static constexpr int STACK_BYTES = 4096;
+static constexpr int CORE = 1;
 
 // TODO: measure on the robot. Closer points are the PAMI itself, and would make mustStop block every move
 static constexpr float MIN_DISTANCE_MM = 0.0f;
 
-static void logObjects(const std::vector<Point>& objects) {
+static inline void logObjects(const std::vector<Point>& objects) {
     ESP_LOGD(TAG, "%u objects", (unsigned)objects.size());
     for (const Point& object : objects) {
         ESP_LOGD(TAG, "object at x %.0f mm y %.0f mm", object.x, object.y);
@@ -56,7 +58,7 @@ bool startLidar(Pami& pami, const LidarPins& pins) {
     if (!initLidar(pins)) {
         return false;
     }
-    if (xTaskCreatePinnedToCore(lidarTask, "lidar", 4096, &pami, PRIORITY, nullptr, 1) != pdPASS) {
+    if (xTaskCreatePinnedToCore(lidarTask, "lidar", STACK_BYTES, &pami, PRIORITY, nullptr, CORE) != pdPASS) {
         ESP_LOGE(TAG, "cannot create task");
         return false;
     }

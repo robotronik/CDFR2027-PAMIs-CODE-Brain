@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include <atomic>
+#include <optional>
 
 #include "esp_app_desc.h"
 #include "esp_http_client.h"
@@ -24,8 +25,13 @@ static const char* TAG = "ota";
 
 static constexpr int BEGIN_TRIES = 10;
 static constexpr int BEGIN_RETRY_MS = 1000;
+static constexpr int STACK_BYTES = 8192;
+static constexpr int PRIORITY = 1;
+static constexpr int CORE = 0;
 
-static bool sameImage(const esp_app_desc_t& a, const esp_app_desc_t& b) {
+static std::atomic<bool> finished{false};
+
+static inline bool sameImage(const esp_app_desc_t& a, const esp_app_desc_t& b) {
     return memcmp(a.app_elf_sha256, b.app_elf_sha256, sizeof(a.app_elf_sha256)) == 0;
 }
 
@@ -57,24 +63,30 @@ static bool wasRolledBack(const esp_app_desc_t& image) {
     return sameImage(image, invalid);
 }
 
-// Installs the served image if it is new, then restarts. Always consumes the handle.
-static OtaResult updateBrain(esp_https_ota_handle_t handle, bool validated) {
+// Empty if the served image is new and should be installed
+static std::optional<OtaResult> whySkipped(esp_https_ota_handle_t handle, bool validated) {
     if (validated) { // this boot is the update
-        esp_https_ota_abort(handle);
         return OtaResult::Updated;
     }
     esp_app_desc_t offered;
     if (esp_https_ota_get_img_desc(handle, &offered) != ESP_OK) {
-        esp_https_ota_abort(handle);
         return OtaResult::Failed;
     }
     if (sameImage(offered, *esp_app_get_description())) {
-        esp_https_ota_abort(handle);
         return OtaResult::Same;
     }
     if (wasRolledBack(offered)) {
-        esp_https_ota_abort(handle);
         return OtaResult::RolledBack;
+    }
+    return std::nullopt;
+}
+
+// Installs the served image if it is new, then restarts. Always consumes the handle.
+static OtaResult updateBrain(esp_https_ota_handle_t handle, bool validated) {
+    std::optional<OtaResult> skipped = whySkipped(handle, validated);
+    if (skipped) {
+        esp_https_ota_abort(handle);
+        return *skipped;
     }
 
     esp_err_t err = esp_https_ota_perform(handle);
@@ -254,18 +266,22 @@ static void report(OtaResult brain, OtaResult control) {
     esp_http_client_cleanup(client);
 }
 
-static std::atomic<bool> finished{false};
+static bool markImageValid() {
+    esp_ota_img_states_t state;
+    if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) != ESP_OK) {
+        return false;
+    }
+    if (state != ESP_OTA_IMG_PENDING_VERIFY) {
+        return false;
+    }
+    esp_ota_mark_app_valid_cancel_rollback();
+    ESP_LOGI(TAG, "new image marked valid");
+    return true;
+}
 
 static void runOta(ControlLink& link) {
-    // The trial image is validated before anything else, so an unreachable server never causes a rollback
-    bool validated = false;
-    esp_ota_img_states_t state;
-    if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK &&
-        state == ESP_OTA_IMG_PENDING_VERIFY) {
-        esp_ota_mark_app_valid_cancel_rollback();
-        validated = true;
-        ESP_LOGI(TAG, "new image marked valid");
-    }
+    // Before anything else, so an unreachable server never causes a rollback
+    bool validated = markImageValid();
     if (strlen(CONFIG_WIFI_SSID) == 0) {
         ESP_LOGI(TAG, "OTA off");
         return;
@@ -288,7 +304,7 @@ static void otaTask(void* arg) {
 }
 
 bool startOta(ControlLink& link) {
-    if (xTaskCreatePinnedToCore(otaTask, "ota", 8192, &link, 1, nullptr, 0) != pdPASS) {
+    if (xTaskCreatePinnedToCore(otaTask, "ota", STACK_BYTES, &link, PRIORITY, nullptr, CORE) != pdPASS) {
         ESP_LOGE(TAG, "cannot create task");
         finished = true; // no OTA must not block the match
         return false;

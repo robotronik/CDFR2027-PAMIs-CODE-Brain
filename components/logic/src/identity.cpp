@@ -3,7 +3,7 @@
 #include <string.h>
 
 // TODO: replace placeholders (get real values)
-const Config CONFIGS[CONFIG_COUNT] = {
+const PamiConfig PAMI_CONFIGS[PAMI_COUNT] = {
     {{0, 0, 0, 0, 0, 1}, 1, RoleId::Attacker, {0, 0, 0}},
     {{0, 0, 0, 0, 0, 2}, 2, RoleId::Attacker, {0, 0, 0}},
     {{0, 0, 0, 0, 0, 3}, 3, RoleId::Attacker, {0, 0, 0}},
@@ -20,8 +20,8 @@ const char* roleName(RoleId role) {
     return "?";
 }
 
-const Config* findConfig(const uint8_t* mac) {
-    for (const Config& config : CONFIGS) {
+const PamiConfig* findConfig(const uint8_t* mac) {
+    for (const PamiConfig& config : PAMI_CONFIGS) {
         if (memcmp(config.mac, mac, sizeof(config.mac)) == 0) {
             return &config;
         }

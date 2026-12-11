@@ -4,33 +4,48 @@
 
 #include <cstring>
 
-static uint32_t u32At(const uint8_t* frame, int index) {
+static inline uint32_t u32At(const uint8_t* frame, int index) {
     uint32_t value;
     memcpy(&value, &frame[index], 4);
     return value;
 }
 
-// A pose reply as the Control sends it
-static void makePoseReply(uint8_t* frame, float x, float y, float theta) {
+static inline float floatAt(const uint8_t* frame, int index) {
+    float value;
+    memcpy(&value, &frame[index], 4);
+    return value;
+}
+
+static inline void sealFrame(uint8_t* frame) {
+    frame[FRAME_LEN - 1] = crc8(frame, FRAME_LEN - 1);
+}
+
+static inline bool hasValidCrc(const uint8_t* frame) {
+    return frame[FRAME_LEN - 1] == crc8(frame, FRAME_LEN - 1);
+}
+
+static void startReply(uint8_t* frame, uint8_t flag, uint8_t seq) {
     memset(frame, 0, FRAME_LEN);
     frame[0] = MAGIC;
-    frame[1] = static_cast<uint8_t>(Status::Ack) | FLAG_BATTERY_LOW;
-    frame[2] = 7;
+    frame[1] = static_cast<uint8_t>(Status::Ack) | flag;
+    frame[2] = seq;
+}
+
+// A pose reply as the Control sends it
+static void makePoseReply(uint8_t* frame, float x, float y, float theta) {
+    startReply(frame, FLAG_BATTERY_LOW, 7);
     memcpy(&frame[3], &x, 4);
     memcpy(&frame[7], &y, 4);
     memcpy(&frame[11], &theta, 4);
-    frame[15] = crc8(frame, 15);
+    sealFrame(frame);
 }
 
 // An OTA reply as the Control sends it during a push
 static void makeOtaReply(uint8_t* frame, uint32_t position, uint32_t size) {
-    memset(frame, 0, FRAME_LEN);
-    frame[0] = MAGIC;
-    frame[1] = static_cast<uint8_t>(Status::Ack) | FLAG_RESTARTED;
-    frame[2] = 9;
+    startReply(frame, FLAG_RESTARTED, 9);
     memcpy(&frame[3], &position, 4);
     memcpy(&frame[7], &size, 4);
-    frame[15] = crc8(frame, 15);
+    sealFrame(frame);
 }
 
 TEST(Crc8, MatchesSmbusCheckValue) {
@@ -62,17 +77,13 @@ TEST(DecodeReply, RejectsBadCrc) {
 TEST(EncodeSetPose, WritesOpcodeAndPose) {
     uint8_t frame[FRAME_LEN];
     encodeSetPose(frame, 3, -1500.0f, 1000.0f, -1.5f);
-    float x, y, theta;
-    memcpy(&x, &frame[3], 4);
-    memcpy(&y, &frame[7], 4);
-    memcpy(&theta, &frame[11], 4);
     EXPECT_EQ(frame[0], MAGIC);
     EXPECT_EQ(frame[1], static_cast<uint8_t>(Opcode::SetPose));
     EXPECT_EQ(frame[2], 3);
-    EXPECT_EQ(x, -1500.0f);
-    EXPECT_EQ(y, 1000.0f);
-    EXPECT_EQ(theta, -1.5f);
-    EXPECT_EQ(frame[15], crc8(frame, 15));
+    EXPECT_EQ(floatAt(frame, 3), -1500.0f);
+    EXPECT_EQ(floatAt(frame, 7), 1000.0f);
+    EXPECT_EQ(floatAt(frame, 11), -1.5f);
+    EXPECT_TRUE(hasValidCrc(frame));
 }
 
 TEST(EncodeOta, Begin) {
@@ -81,7 +92,7 @@ TEST(EncodeOta, Begin) {
     EXPECT_EQ(frame[1], static_cast<uint8_t>(Opcode::OtaBegin));
     EXPECT_EQ(frame[2], 1);
     EXPECT_EQ(u32At(frame, 3), 140000u);
-    EXPECT_EQ(frame[15], crc8(frame, 15));
+    EXPECT_TRUE(hasValidCrc(frame));
 }
 
 TEST(EncodeOta, Data) {
@@ -91,7 +102,7 @@ TEST(EncodeOta, Data) {
     EXPECT_EQ(frame[1], static_cast<uint8_t>(Opcode::OtaData));
     EXPECT_EQ(u32At(frame, 3), 16u);
     EXPECT_EQ(memcmp(&frame[7], eight, 8), 0);
-    EXPECT_EQ(frame[15], crc8(frame, 15));
+    EXPECT_TRUE(hasValidCrc(frame));
 }
 
 TEST(EncodeOta, End) {
@@ -100,7 +111,7 @@ TEST(EncodeOta, End) {
     EXPECT_EQ(frame[1], static_cast<uint8_t>(Opcode::OtaEnd));
     EXPECT_EQ(frame[2], 0xE0);
     EXPECT_EQ(u32At(frame, 3), 7u);
-    EXPECT_EQ(frame[15], crc8(frame, 15));
+    EXPECT_TRUE(hasValidCrc(frame));
 }
 
 TEST(EncodeOta, Confirm) {
@@ -110,7 +121,7 @@ TEST(EncodeOta, Confirm) {
     EXPECT_EQ(frame[2], 0xC0);
     EXPECT_EQ(u32At(frame, 3), 7u);
     EXPECT_EQ(u32At(frame, 7), 64u);
-    EXPECT_EQ(frame[15], crc8(frame, 15));
+    EXPECT_TRUE(hasValidCrc(frame));
 }
 
 TEST(DecodeOtaReply, ReadsPositionAndSize) {
@@ -126,7 +137,7 @@ TEST(DecodeOtaReply, RejectsAPoseReply) {
     uint8_t frame[FRAME_LEN];
     makeOtaReply(frame, 136, 140000);
     frame[12] = 1; // OTA replies keep bytes 11..14 at zero
-    frame[15] = crc8(frame, 15);
+    sealFrame(frame);
     OtaReply ota;
     EXPECT_FALSE(decodeOtaReply(frame, &ota));
 }

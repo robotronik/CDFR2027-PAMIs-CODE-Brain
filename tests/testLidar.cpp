@@ -8,7 +8,7 @@
 static ResponseDataNode node(uint8_t sync, float angle, float distance) {
     ResponseDataNode n;
     n.syncAndQuality = sync;
-    n.angle = (uint16_t)(angle * 64) << 1 | 1;
+    n.angle = ((uint16_t)(angle * 64) << 1) | 1;
     n.distance = (uint16_t)(distance * 4);
     return n;
 }

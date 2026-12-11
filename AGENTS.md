@@ -33,7 +33,7 @@ Host tests use GoogleTest: the installed one, else `tests/cmake/dependencies.cma
   Only the logic sends commands. Replies run one exchange behind. A ControlBoard restart sets
   `pami.controlRestarted` (its flag lasts one reply) until the logic clears it.
   Before the start signal, poses are in the OTOS frame (origin at power-on). At it, the logic sends
-  `setPose(Config::start)`: from then on everything is in the table frame (mm from the table center, x across the
+  `setPose(PamiConfig::start)`: from then on everything is in the table frame (mm from the table center, x across the
   2000 mm width, y along the 3000 mm length, rad CCW).
 - `wifi`: station started from `app_main`, left on (OTA at boot, the vision mast during a match). Empty
   `WIFI_SSID` in menuconfig = Wi-Fi and OTA off. `sdkconfig` holds the credentials: never commit it.
@@ -41,7 +41,7 @@ Host tests use GoogleTest: the installed one, else `tests/cmake/dependencies.cma
   a push holds the SPI bus. The first OTA-capable images (Brain and Control) must be flashed over USB.
   `tools/ota-serve.sh` builds both firmwares and serves them.
 - `logic`: the only task that commands the ControlBoard. `app_main` picks the `Role` from `identity.cpp`, which
-  maps the MAC to `CONFIGS`; unknown MAC: no logic task, the PAMI stays still.
+  maps the MAC to `PAMI_CONFIGS`; unknown MAC: no logic task, the PAMI stays still.
 - `lidar`, `pathfinding`, `mastLink`: publish their `Pami` values; mount offsets, pathfinding and mast
   protocol are TODO.
 - Debug: `DEBUG_ENABLE_*` in `main.cpp` turn tasks off. Never commit one set to `false`.

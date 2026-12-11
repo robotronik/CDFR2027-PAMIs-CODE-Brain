@@ -23,7 +23,7 @@ struct ControlLinkPins {
 
 // SPI master link to the ControlBoard. Must outlive its task, so keep it static.
 // Commands are queued and sent on the next exchange; they return false if the queue is full.
-// Each reply's pose and flags go to pami.pose and pami.controlFlags, a restart also to pami.controlRestarted.
+// Each reply's pose goes to pami.pose, and a ControlBoard restart sets pami.controlRestarted.
 class ControlLink {
     public:
         explicit ControlLink(Pami& pami) : pami(pami) {}
@@ -43,9 +43,11 @@ class ControlLink {
     private:
         static void taskEntry(void* self);
         static void onHandshake(void* self);
+        bool initSpi();
+        bool initHandshake();
         void run();
         void waitForControlBoard();
-        bool handshakeReady(); // waits up to HANDSHAKE_TIMEOUT_MS
+        bool waitForHandshake(); // up to HANDSHAKE_TIMEOUT_MS
         bool transmit();       // txFrame out, rxFrame in
         void handleReply(uint8_t seq, bool first);
         struct SpiOtaPort;

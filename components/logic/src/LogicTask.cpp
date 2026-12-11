@@ -10,10 +10,12 @@ static const char* TAG = "logic";
 
 static constexpr int PERIOD_MS = 20;
 static constexpr int PRIORITY = 10; // above the LIDAR and the pathfinding
+static constexpr int STACK_BYTES = 4096;
+static constexpr int CORE = 1;
 // shortcut: placeholder distance, tune it on the table (open question)
 static constexpr float STOP_DISTANCE_MM = 300;
 
-static bool samePose(const Pose& a, const Pose& b) {
+static inline bool samePose(const Pose& a, const Pose& b) {
     return a.x == b.x && a.y == b.y && a.theta == b.theta;
 }
 
@@ -28,7 +30,7 @@ static Move driveTo(Pami& pami, const Pose& goal) {
 }
 
 bool LogicTask::start() {
-    if (xTaskCreatePinnedToCore(taskEntry, "logic", 4096, this, PRIORITY, nullptr, 1) != pdPASS) {
+    if (xTaskCreatePinnedToCore(taskEntry, "logic", STACK_BYTES, this, PRIORITY, nullptr, CORE) != pdPASS) {
         ESP_LOGE(TAG, "cannot create task");
         return false;
     }
@@ -48,56 +50,86 @@ void LogicTask::run() {
 }
 
 // TODO: where the start signal comes from (pull cord, mast) is an open question; until then the match never starts
-static bool startSignal() {
+static inline bool startSignal() {
     return false;
 }
 
 void LogicTask::cycle() {
     std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    updateStart(now);
+    if (started && !sendStartPose()) {
+        return;
+    }
+    Phase phase = updatePhase(now);
+    handleRestart();
+
+    RobotState state = readState();
+    Goal goal = role.run(phase, state);
+    Move move = goal.pose ? driveTo(pami, *goal.pose) : STOP;
+    send(applyEmergencyStop(move, state));
+    sendServos(goal);
+}
+
+void LogicTask::updateStart(std::chrono::steady_clock::time_point now) {
+    if (started) {
+        return;
+    }
     // A Control push holds the SPI bus, so the match waits for the OTA task
-    if (!started && otaFinished() && startSignal()) {
+    if (!otaFinished()) {
+        return;
+    }
+    if (startSignal()) {
         started = true;
         startTime = now;
     }
-    // At the start signal the PAMI is at its start pose: from then on both boards work in the table frame
-    if (started && !poseSet) {
-        poseSet = link.setPose(startPose.x, startPose.y, startPose.theta);
-        if (!poseSet) {
-            return; // queue full: no move until it goes, the ControlBoard would read it in the old frame
-        }
-    }
+}
 
+// False while the queue is full: no move until the ControlBoard has the table frame
+bool LogicTask::sendStartPose() {
+    if (!poseSet) {
+        poseSet = link.setPose(startPose.x, startPose.y, startPose.theta);
+    }
+    return poseSet;
+}
+
+Phase LogicTask::updatePhase(std::chrono::steady_clock::time_point now) {
     int64_t elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - startTime).count();
     Phase phase = matchPhase(started, elapsedMs);
     if (phase != lastPhase) {
         ESP_LOGI(TAG, "phase: %s", phaseName(phase));
         lastPhase = phase;
     }
+    return phase;
+}
 
-    if (pami.controlRestarted.exchange(false)) {
-        hasSent = false; // the ControlBoard lost its target and servo angles
-        for (std::optional<uint8_t>& servo : servos) {
-            servo.reset();
-        }
+void LogicTask::handleRestart() {
+    if (!pami.controlRestarted.exchange(false)) {
+        return;
     }
+    hasSent = false; // the ControlBoard lost its target and servo angles
+    for (std::optional<uint8_t>& servo : servos) {
+        servo.reset();
+    }
+}
 
+RobotState LogicTask::readState() {
     RobotState state;
     Pose pose;
     if (pami.pose.get(&pose, MAX_AGE)) {
         state.pose = pose;
     }
     std::copy(std::begin(servos), std::end(servos), std::begin(state.servos));
-    Goal goal = role.run(phase, state);
+    return state;
+}
 
-    Move move = goal.pose ? driveTo(pami, *goal.pose) : STOP;
-
-    // emergency stop if needed (may conflict with pathfinding, rework later?)
-    // TODO: handle mast
-    std::vector<Point> opponents;
-    pami.table.opponents.fromLidar.get(&opponents, MAX_AGE);
-    bool blocked = !move.stop && (!state.pose || mustStop(*state.pose, move.target, opponents, STOP_DISTANCE_MM));
-    if (blocked) {
-        move = STOP;
+// May conflict with pathfinding, rework later?
+// TODO: handle mast
+Move LogicTask::applyEmergencyStop(const Move& move, const RobotState& state) {
+    bool blocked = false;
+    if (!move.stop) {
+        std::vector<Point> opponents;
+        pami.table.opponents.fromLidar.get(&opponents, MAX_AGE);
+        blocked = !state.pose || mustStop(*state.pose, move.target, opponents, STOP_DISTANCE_MM);
     }
     if (blocked && !emergencyStop) {
         ESP_LOGW(TAG, "emergency stop: %s", state.pose ? "opponent ahead" : "no pose");
@@ -105,11 +137,10 @@ void LogicTask::cycle() {
         ESP_LOGI(TAG, "emergency stop ended");
     }
     emergencyStop = blocked;
-    send(move);
-    sendServos(goal);
+    return blocked ? STOP : move;
 }
 
-static bool isSameMove(const Move& a, const Move& b) {
+static inline bool isSameMove(const Move& a, const Move& b) {
     if (a.stop || b.stop) {
         return a.stop == b.stop;
     }

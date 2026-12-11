@@ -3,11 +3,11 @@
 #include <gtest/gtest.h>
 
 struct Restless : Role {
-        void waiting(const RobotState&) override { set(); }
-        void stable(const RobotState&) override { set(); }
-        void attack(const RobotState&) override { set(); }
-        void finished(const RobotState&) override { set(); }
-        void set() {
+        void waiting(const RobotState&) override { setGoal(); }
+        void stable(const RobotState&) override { setGoal(); }
+        void attack(const RobotState&) override { setGoal(); }
+        void finished(const RobotState&) override { setGoal(); }
+        void setGoal() {
             goal.pose = Pose{1000, 0, 0};
             goal.servos[0] = 90;
         }

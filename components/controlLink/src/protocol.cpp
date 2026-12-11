@@ -18,14 +18,14 @@ uint8_t crc8(const uint8_t* bytes, int len) {
     return crc;
 }
 
-static void beginFrame(uint8_t* frame, Opcode opcode, uint8_t seq) {
+static inline void beginFrame(uint8_t* frame, Opcode opcode, uint8_t seq) {
     memset(frame, 0, FRAME_LEN);
     frame[0] = MAGIC;
     frame[1] = static_cast<uint8_t>(opcode);
     frame[2] = seq;
 }
 
-static void endFrame(uint8_t* frame) {
+static inline void endFrame(uint8_t* frame) {
     frame[FRAME_LEN - 1] = crc8(frame, FRAME_LEN - 1);
 }
 

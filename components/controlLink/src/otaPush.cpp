@@ -12,6 +12,7 @@ constexpr uint32_t DATA_TIMEOUT_MS = 2000; // without the position growing
 constexpr uint32_t END_TIMEOUT_MS = 10000;
 constexpr uint32_t CONFIRM_TIMEOUT_MS = 10000;
 constexpr uint8_t ESP_IMAGE_MAGIC = 0xE9;
+constexpr uint32_t CHUNK_BYTES = 8;
 
 enum class SendResult {
     Accepted, // the Control acked END
@@ -47,62 +48,88 @@ static bool begin(OtaPort& port, uint32_t size) {
     return false;
 }
 
-// Sends the image 8 bytes at a time, resending from wherever the Control says it is, then END
+struct SendState {
+        uint32_t nextOffset = 0;        // offset of the next DATA; END once it reaches size
+        uint32_t lastSentOffset = 0;
+        uint32_t furthestPosition = 0;
+        bool endSent = false;
+        uint32_t lastProgressMs = 0;    // the last time the position grew, then the first END
+};
+
+static void encodeNext(OtaPort& port, const SendState& state, uint32_t size, uint32_t crc, uint8_t* tx) {
+    if (state.nextOffset < size) {
+        uint8_t bytes[CHUNK_BYTES];
+        port.readImage(state.nextOffset, bytes, CHUNK_BYTES);
+        encodeOtaData(tx, SEQ_OTA_DATA, state.nextOffset, bytes);
+    } else {
+        encodeOtaEnd(tx, SEQ_OTA_END, crc);
+    }
+}
+
+static void markSent(OtaPort& port, SendState& state, uint32_t size) {
+    if (state.nextOffset < size) {
+        state.lastSentOffset = state.nextOffset;
+    } else if (!state.endSent) {
+        state.endSent = true;
+        state.lastProgressMs = port.nowMs();
+    }
+}
+
+// True when the push is over, *result says how
+static bool handleReply(OtaPort& port, SendState& state, const uint8_t* rx, uint32_t size, SendResult* result) {
+    Reply reply;
+    OtaReply ota;
+    bool readable = decodeReply(rx, &reply);
+    bool isOtaReply = decodeOtaReply(rx, &ota) && ota.size == size && ota.position <= size;
+    if (!isOtaReply) {
+        if (readable && state.endSent) {
+            *result = SendResult::Rebooted; // a normal reply after END: the Control is running again
+            return true;
+        }
+        state.nextOffset = state.lastSentOffset + CHUNK_BYTES; // garbled reply, carry on
+        return false;
+    }
+
+    if (!state.endSent && ota.position > state.furthestPosition) {
+        state.furthestPosition = ota.position;
+        state.lastProgressMs = port.nowMs();
+    }
+    if (reply.seq != SEQ_OTA_END) {
+        bool inStep = ota.position == state.lastSentOffset;
+        state.nextOffset = inStep ? state.lastSentOffset + CHUNK_BYTES : ota.position;
+    } else if (ota.position < size) {
+        state.nextOffset = ota.position; // END found a missing chunk
+    } else if (reply.status == Status::Ack) {
+        *result = SendResult::Accepted;
+        return true;
+    } else if (reply.status == Status::BadArgument) {
+        *result = SendResult::Failed; // CRC mismatch
+        return true;
+    }
+    return false;
+}
+
+// Sends the image CHUNK_BYTES at a time, resending from wherever the Control says it is, then END
 static SendResult sendImage(OtaPort& port, uint32_t size, uint32_t crc) {
     uint8_t tx[FRAME_LEN];
     uint8_t rx[FRAME_LEN];
-    uint8_t bytes[8];
-    uint32_t next = 0;     // offset of the next DATA; END once it reaches size
-    uint32_t sent = 0;     // offset of the last DATA sent
-    uint32_t furthest = 0; // largest position the Control reported
-    bool endSent = false;
-    uint32_t since = port.nowMs(); // the last time the position grew, then the first END
+    SendState state;
+    state.lastProgressMs = port.nowMs();
     while (true) {
-        uint32_t timeout = endSent ? END_TIMEOUT_MS : DATA_TIMEOUT_MS;
-        if (port.nowMs() - since >= timeout) {
+        uint32_t timeout = state.endSent ? END_TIMEOUT_MS : DATA_TIMEOUT_MS;
+        if (port.nowMs() - state.lastProgressMs >= timeout) {
             return SendResult::Failed;
         }
 
-        if (next < size) {
-            port.readImage(next, bytes, 8);
-            encodeOtaData(tx, SEQ_OTA_DATA, next, bytes);
-        } else {
-            encodeOtaEnd(tx, SEQ_OTA_END, crc);
-        }
+        encodeNext(port, state, size, crc, tx);
         if (!port.exchange(tx, rx)) {
             continue;
         }
-        if (next < size) {
-            sent = next;
-        } else if (!endSent) {
-            endSent = true;
-            since = port.nowMs();
-        }
+        markSent(port, state, size);
 
-        Reply reply;
-        OtaReply ota;
-        bool readable = decodeReply(rx, &reply);
-        bool isOta = decodeOtaReply(rx, &ota) && ota.size == size && ota.position <= size;
-        if (!isOta) {
-            if (readable && endSent) {
-                return SendResult::Rebooted; // a normal reply after END: the Control is running again
-            }
-            next = sent + 8; // garbled reply, carry on
-            continue;
-        }
-
-        if (!endSent && ota.position > furthest) {
-            furthest = ota.position;
-            since = port.nowMs();
-        }
-        if (reply.seq != SEQ_OTA_END) {
-            next = (ota.position == sent) ? sent + 8 : ota.position; // in step, or resend from its position
-        } else if (ota.position < size) {
-            next = ota.position; // END found a missing chunk
-        } else if (reply.status == Status::Ack) {
-            return SendResult::Accepted;
-        } else if (reply.status == Status::BadArgument) {
-            return SendResult::Failed; // CRC mismatch
+        SendResult result = SendResult::Failed;
+        if (handleReply(port, state, rx, size, &result)) {
+            return result;
         }
     }
 }
@@ -130,11 +157,11 @@ static OtaResult confirm(OtaPort& port, uint32_t size, uint32_t crc, bool endAck
 }
 
 OtaResult pushImage(OtaPort& port, uint32_t size, uint32_t crc) {
-    if (size == 0 || size % 8 != 0) {
+    if (size == 0 || size % CHUNK_BYTES != 0) {
         return OtaResult::Failed;
     }
-    uint8_t first[8];
-    port.readImage(0, first, 8);
+    uint8_t first[CHUNK_BYTES];
+    port.readImage(0, first, CHUNK_BYTES);
     if (first[0] != ESP_IMAGE_MAGIC) {
         return OtaResult::Failed;
     }

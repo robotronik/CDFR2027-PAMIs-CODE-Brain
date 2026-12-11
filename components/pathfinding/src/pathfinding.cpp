@@ -10,6 +10,8 @@ static const char* TAG = "pathfinding";
 // Blocking between runs lets core 1's idle task feed the watchdog
 static constexpr int PERIOD_MS = 100;
 static constexpr int PRIORITY = 2; // below the logic and the LIDAR
+static constexpr int STACK_BYTES = 4096;
+static constexpr int CORE = 1;
 
 static void pathfindingTask(void* arg) {
     Pami& pami = *(Pami*)arg;
@@ -26,7 +28,7 @@ static void pathfindingTask(void* arg) {
 }
 
 bool startPathfinding(Pami& pami) {
-    if (xTaskCreatePinnedToCore(pathfindingTask, "pathfinding", 4096, &pami, PRIORITY, nullptr, 1) != pdPASS) {
+    if (xTaskCreatePinnedToCore(pathfindingTask, "pathfinding", STACK_BYTES, &pami, PRIORITY, nullptr, CORE) != pdPASS) {
         ESP_LOGE(TAG, "cannot create task");
         return false;
     }

@@ -14,7 +14,7 @@ enum class RoleId {
 const char* roleName(RoleId role);
 
 // The same brain.bin runs on the 4 PAMIs: each one finds its config from its MAC at boot
-struct Config {
+struct PamiConfig {
         uint8_t mac[6]; // esp_read_mac(ESP_MAC_WIFI_STA), as in the OTA report
         int id;         // 1 to 4
         RoleId role;
@@ -23,8 +23,8 @@ struct Config {
         // TODO: named servo actions (servo id + angle), with the role FSMs
 };
 
-constexpr int CONFIG_COUNT = 4;
-extern const Config CONFIGS[CONFIG_COUNT];
+constexpr int PAMI_COUNT = 4;
+extern const PamiConfig PAMI_CONFIGS[PAMI_COUNT];
 
-// nullptr if the MAC is not in CONFIGS
-const Config* findConfig(const uint8_t* mac);
+// nullptr if the MAC is not in PAMI_CONFIGS
+const PamiConfig* findConfig(const uint8_t* mac);
