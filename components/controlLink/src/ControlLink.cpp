@@ -45,6 +45,7 @@ bool ControlLink::initSpi() {
     deviceConfig.clock_speed_hz = 1000000; // conservative for the first wiring test
     deviceConfig.spics_io_num = pins.cs;
     deviceConfig.queue_size = 1;
+    deviceConfig.post_cb = onTransferDone;
     err = spi_bus_add_device(SPI2_HOST, &deviceConfig, &device);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "spi_bus_add_device failed: %s", esp_err_to_name(err));
@@ -157,6 +158,11 @@ void IRAM_ATTR ControlLink::onHandshake(void* self) {
     portYIELD_FROM_ISR(woken);
 }
 
+// SPI crosstalk on the handshake line fakes rising edges: forget them before the ControlBoard can re-arm
+void IRAM_ATTR ControlLink::onTransferDone(spi_transaction_t* transaction) {
+    xSemaphoreTakeFromISR(static_cast<ControlLink*>(transaction->user)->ready, nullptr);
+}
+
 bool ControlLink::waitForHandshake() {
     // Already high: the slave armed before our ISR existed (e.g. both boards booting)
     return xSemaphoreTake(ready, pdMS_TO_TICKS(HANDSHAKE_TIMEOUT_MS)) == pdTRUE || gpio_get_level(pins.handshake) == 1;
@@ -205,7 +211,10 @@ void ControlLink::handleReply(uint8_t seq, bool first) {
             ESP_LOGW(TAG, "ControlBoard rejected seq %u: status %u", reply.seq, static_cast<unsigned>(reply.status));
         }
     }
-    pami.pose.set({reply.x, reply.y, reply.theta});
+    // Without odometry the ControlBoard sends 0, 0, 0
+    if (!(reply.flags & FLAG_ODOMETRY_NOT_READY)) {
+        pami.pose.set({reply.x, reply.y, reply.theta});
+    }
     if (reply.flags & FLAG_RESTARTED) {
         pami.controlRestarted = true;
     }
@@ -249,6 +258,7 @@ bool ControlLink::transmit() {
     transaction.length = FRAME_LEN * 8;
     transaction.tx_buffer = txFrame;
     transaction.rx_buffer = rxFrame;
+    transaction.user = this;
     esp_err_t err = spi_device_transmit(device, &transaction);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "spi_device_transmit failed: %s", esp_err_to_name(err));

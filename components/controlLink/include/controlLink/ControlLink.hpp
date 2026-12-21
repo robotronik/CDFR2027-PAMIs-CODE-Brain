@@ -43,6 +43,7 @@ class ControlLink {
     private:
         static void taskEntry(void* self);
         static void onHandshake(void* self);
+        static void onTransferDone(spi_transaction_t* transaction);
         bool initSpi();
         bool initHandshake();
         void run();
