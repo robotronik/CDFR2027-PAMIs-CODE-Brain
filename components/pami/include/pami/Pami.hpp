@@ -21,6 +21,9 @@ struct Point {
         float y;
 };
 
+constexpr float TABLE_HALF_WIDTH = 1000.0f;  // x, mm
+constexpr float TABLE_HALF_LENGTH = 1500.0f; // y, mm
+
 struct Trajectory {
         Pose goal; // the goal this trajectory answers
         std::vector<Pose> points;

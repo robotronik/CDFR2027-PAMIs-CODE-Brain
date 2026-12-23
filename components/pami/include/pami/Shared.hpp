@@ -3,8 +3,6 @@
 #include <chrono>
 #include <mutex>
 
-// A value shared between tasks: one task writes it, the others read a copy of the latest write.
-// Standard C++ only, so it builds in the host tests too.
 template <typename T>
 class Shared {
     public:

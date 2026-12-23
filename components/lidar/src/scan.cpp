@@ -9,10 +9,7 @@ static constexpr float MOUNT_Y = 0.0f;
 // TODO: threshold where a new glob begins
 static constexpr float GLOB_POINT_DISTANCE = 50.0f;
 static constexpr size_t MIN_GLOB_POINTS = 3; // fewer is noise
-// TODO: may be moved so other modules can also use these
 static constexpr float TABLE_MARGIN = 150.0f;
-static constexpr float TABLE_HALF_WIDTH = 1000.0f; // x
-static constexpr float TABLE_HALF_LENGTH = 1500.0f; // y
 
 bool decodeNode(const ResponseDataNode& node, LidarPoint& point) {
     bool start = node.syncAndQuality & 0x1;
