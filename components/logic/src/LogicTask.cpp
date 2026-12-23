@@ -12,8 +12,6 @@ static constexpr int PERIOD_MS = 20;
 static constexpr int PRIORITY = 10; // above the LIDAR and the pathfinding
 static constexpr int STACK_BYTES = 4096;
 static constexpr int CORE = 1;
-// shortcut: placeholder distance, tune it on the table (open question)
-static constexpr float STOP_DISTANCE_MM = 300;
 
 static inline bool samePose(const Pose& a, const Pose& b) {
     return a.x == b.x && a.y == b.y && a.theta == b.theta;

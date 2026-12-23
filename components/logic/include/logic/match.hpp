@@ -20,6 +20,9 @@ constexpr int64_t ATTACK_START_MS = 85000;
 // The hard stop at 100 s is a hardware timer; this is its software backup
 constexpr int64_t STOP_MS = 99000;
 
+// shortcut: placeholder distance, tune it on the table (open question)
+constexpr float STOP_DISTANCE_MM = 300;
+
 // elapsedMs: time since the start signal, ignored while !started
 Phase matchPhase(bool started, int64_t elapsedMs);
 
