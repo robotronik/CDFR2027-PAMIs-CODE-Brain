@@ -176,7 +176,7 @@ static inline float costAt(const Costs& costs, const Pose& pose) {
     return costs[tile.line][tile.column];
 }
 
-// The robot can drive at any angle: skip the points where a straight line costs no more than the A* path
+// The robot can drive at any angle: skip the points where a straight line costs about the same as the A* path
 static std::vector<Pose> straightenPath(const Grid& grid, const Costs& costs, const Pose& pose,
                                         const std::vector<Pose>& path) {
     static constexpr float TOLERANCE = 4.0f; // tiles: a point is worth a small detour, the robot brakes at each one
