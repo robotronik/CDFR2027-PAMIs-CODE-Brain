@@ -1,4 +1,4 @@
-// The .cpp, not the header: planPath has no obstacles yet, so the tests give computePath their own grid
+// The .cpp, not the header: the tests give computePath their own grid
 #include "../components/pathfinding/src/path.cpp"
 
 #include <gtest/gtest.h>
@@ -17,8 +17,8 @@ static void expectPose(const Pose& pose, const Pose& expected) {
 }
 
 TEST(Path, straightLineIsOnlyTheGoal) {
-    Pose goal = {-490, 1013, 1.5f};
-    Trajectory trajectory = planPath({-490, -990, 0}, goal);
+    Pose goal = {10, 1013, 1.5f};
+    Trajectory trajectory = planPath({10, -990, 0}, goal);
     expectPose(trajectory.goal, goal);
     ASSERT_EQ(trajectory.points.size(), 1u);
     expectPose(trajectory.points[0], goal);
@@ -26,9 +26,9 @@ TEST(Path, straightLineIsOnlyTheGoal) {
 
 TEST(Path, emptyTableIsOnlyTheGoalAtAnyAngle) {
     Pose goal = {707, 1311, 2};
-    Trajectory trajectory = planPath({-903, -1404, 0}, goal);
-    ASSERT_EQ(trajectory.points.size(), 1u);
-    expectPose(trajectory.points[0], goal);
+    std::vector<Pose> points = computePath({}, {-903, -1404, 0}, goal);
+    ASSERT_EQ(points.size(), 1u);
+    expectPose(points[0], goal);
 }
 
 // A wall across the table, open only at the high x end
@@ -94,6 +94,50 @@ TEST(Path, blockedGoalHasNoPath) {
     EXPECT_TRUE(computePath(grid, {0, -1000, 0}, goal).empty());
 }
 
+TEST(Path, leavesABlockedArea) {
+    Grid grid = {};
+    addObjectToGrid(grid, {{0, 0}, 50, 50});
+    Pose pose = {90, 0, 0}; // 40 mm from the object, closer than the robot's radius
+    Pose goal = {500, 0, 0};
+    std::vector<Pose> points = computePath(grid, pose, goal);
+    ASSERT_FALSE(points.empty());
+    expectPose(points.back(), goal);
+    EXPECT_GT(points.front().x, pose.x);
+    EXPECT_LT(distance(pose, points.front()), 100);
+}
+
+static float distanceToBox(const Pose& pose, const Box& box) {
+    float dx = std::max(std::fabs(pose.x - box.center.x) - box.halfWidth, 0.0f);
+    float dy = std::max(std::fabs(pose.y - box.center.y) - box.halfLength, 0.0f);
+    return std::hypot(dx, dy);
+}
+
+TEST(Path, justUnderTheEdgeStaysInTheGrid) {
+    float x = std::nextafter(TABLE_HALF_WIDTH, 0.0f);
+    float y = std::nextafter(TABLE_HALF_LENGTH, 0.0f);
+    EXPECT_TRUE(!isOnTable({x, 0, 0}) || poseToTile({x, 0, 0}).line < GRID_LINES);
+    EXPECT_TRUE(!isOnTable({0, y, 0}) || poseToTile({0, y, 0}).column < GRID_COLUMNS);
+}
+
+// Anywhere on a tile that is not blocked, the robot touches nothing
+TEST(Path, freeTilesClearTheObjects) {
+    Grid grid = createGrid();
+    for (float x = -TABLE_HALF_WIDTH; x < TABLE_HALF_WIDTH; x += 5) {
+        for (float y = -TABLE_HALF_LENGTH; y < TABLE_HALF_LENGTH; y += 5) {
+            Pose pose = {x, y, 0};
+            TileIndexes tile = poseToTile(pose);
+            if (grid[tile.line][tile.column] == BLOCKED) {
+                continue;
+            }
+            for (const Box& quarry : QUARRIES) {
+                ASSERT_GE(distanceToBox(pose, quarry), ROBOT_RADIUS) << x << " " << y;
+            }
+            ASSERT_LE(std::fabs(x), TABLE_HALF_WIDTH - ROBOT_RADIUS);
+            ASSERT_LE(std::fabs(y), TABLE_HALF_LENGTH - ROBOT_RADIUS);
+        }
+    }
+}
+
 TEST(Path, goalInTheSameTile) {
     Trajectory trajectory = planPath({1, 1, 0}, {15, 15, 1});
     ASSERT_EQ(trajectory.points.size(), 1u);
@@ -110,9 +154,9 @@ TEST(Path, offTableHasNoPath) {
 TEST(Path, reachesTheGoalWhileReplanning) {
     static constexpr float STEP_MM = 30;
     static constexpr int MAX_STEPS = 300;
-    Pose pose = {-903, -1404, 0};
-    Pose goal = {707, 1311, 2};
-    float maxTravel = 1.01f * distance(pose, goal);
+    Pose pose = {-500, -990, 0}; // a quarry is right in between
+    Pose goal = {-500, 1013, 2};
+    float maxTravel = 1.05f * distance(pose, goal);
     float travel = 0;
     for (int i = 0; i < MAX_STEPS && distance(pose, goal) > 0.1f; i++) {
         Trajectory trajectory = planPath(pose, goal);
@@ -124,6 +168,9 @@ TEST(Path, reachesTheGoalWhileReplanning) {
         pose.x += ratio * (target.x - pose.x);
         pose.y += ratio * (target.y - pose.y);
         travel += ratio * left;
+        for (const Box& quarry : QUARRIES) {
+            ASSERT_GE(distanceToBox(pose, quarry), ROBOT_RADIUS);
+        }
     }
     EXPECT_LE(distance(pose, goal), 0.1f);
     EXPECT_LE(travel, maxTravel);

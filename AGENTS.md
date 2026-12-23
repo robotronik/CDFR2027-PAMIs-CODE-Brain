@@ -42,8 +42,10 @@ Host tests use GoogleTest: the installed one, else `tests/cmake/dependencies.cma
   `tools/ota-serve.sh` builds both firmwares and serves them.
 - `logic`: the only task that commands the ControlBoard. `app_main` picks the `Role` from `identity.cpp`, which
   maps the MAC to `PAMI_CONFIGS`; unknown MAC: no logic task, the PAMI stays still.
-- `lidar`, `pathfinding`, `mastLink`: publish their `Pami` values; mount offsets, obstacles in the
-  pathfinding grid and mast protocol are TODO.
+- `lidar`, `pathfinding`, `mastLink`: publish their `Pami` values; mount offsets, opponents and moved objects in the
+  pathfinding grid (it only has the starting objects) and mast protocol are TODO.
+- The ControlBoard repo's simulator (`sim/`) compiles `path.cpp` and drives a simulated robot with it: try pathfinding
+  changes there.
 - Debug: `DEBUG_ENABLE_*` in `main.cpp` turn tasks off. Never commit one set to `false`.
 - Host tests: the files with no IDF includes (`protocol.cpp`, `match.cpp`, `identity.cpp`, `Role.cpp`,
   `scan.cpp`, `path.cpp`) are built by `tests/`.
