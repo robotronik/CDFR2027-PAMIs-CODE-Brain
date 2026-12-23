@@ -65,30 +65,66 @@ static inline bool compare(const Tile& tile1, const Tile& tile2) {
     return tile1.total > tile2.total;
 }
 
-static bool isTurn(TileIndexes before, TileIndexes tile, TileIndexes after) {
-    bool sameLineStep = tile.line - before.line == after.line - tile.line;
-    bool sameColumnStep = tile.column - before.column == after.column - tile.column;
-    return !sameLineStep || !sameColumnStep;
+// In tiles, like the A* costs. Strict like A*: a line that cuts a blocked tile's corner is blocked (INFINITY).
+static float lineCost(const Grid& grid, const Pose& from, const Pose& to) {
+    float dx = to.x - from.x;
+    float dy = to.y - from.y;
+    float length = std::hypot(dx, dy) / TILE_SIZE;
+    int steps = std::ceil(2 * length); // half a tile each, to not jump over one
+    if (steps == 0) {
+        return 0.0f;
+    }
+
+    int tileCosts = 0;
+    TileIndexes last = poseToTile(from);
+    for (int i = 1; i <= steps; i++) {
+        float ratio = (float)i / steps;
+        TileIndexes tile = poseToTile({from.x + ratio * dx, from.y + ratio * dy, 0.0f});
+        if (grid[tile.line][tile.column] == BLOCKED || grid[last.line][tile.column] == BLOCKED ||
+            grid[tile.line][last.column] == BLOCKED) {
+            return INFINITY;
+        }
+        tileCosts += grid[tile.line][tile.column];
+        last = tile;
+    }
+    return length + length * tileCosts / steps;
 }
 
+// Walk back from goal to start, then flip the list. The start is left out: the logic drives to the first point.
 static std::vector<Pose> rebuildPath(const Parents& parents, TileIndexes start, const Pose& goal) {
-    std::vector<Pose> points = {goal};
-    TileIndexes after = poseToTile(goal);
-    if (after.line == start.line && after.column == start.column) {
-        return points;
-    }
-
-    TileIndexes tile = parents[after.line][after.column];
+    std::vector<Pose> path = {goal};
+    TileIndexes tile = poseToTile(goal);
     while (tile.line != start.line || tile.column != start.column) {
-        TileIndexes before = parents[tile.line][tile.column];
-        if (isTurn(before, tile, after)) {
-            points.push_back(tileToPose(tile, goal.theta));
-        }
-        after = tile;
-        tile = before;
+        tile = parents[tile.line][tile.column];
+        path.push_back(tileToPose(tile, goal.theta));
+    }
+    if (path.size() > 1) {
+        path.pop_back();
     }
 
-    std::reverse(points.begin(), points.end());
+    std::reverse(path.begin(), path.end());
+    return path;
+}
+
+static inline float costAt(const Costs& costs, const Pose& pose) {
+    TileIndexes tile = poseToTile(pose);
+    return costs[tile.line][tile.column];
+}
+
+// The robot can drive at any angle: skip the points where a straight line costs no more than the A* path
+static std::vector<Pose> straightenPath(const Grid& grid, const Costs& costs, const Pose& pose,
+                                        const std::vector<Pose>& path) {
+    static constexpr float TOLERANCE = 0.5f; // tiles: poses are not at the center of their tile
+    std::vector<Pose> points;
+    Pose from = pose;
+    for (size_t i = 0; i + 1 < path.size(); i++) {
+        float pathCost = costAt(costs, path[i + 1]) - costAt(costs, from);
+        if (lineCost(grid, from, path[i + 1]) > pathCost + TOLERANCE) {
+            points.push_back(path[i]);
+            from = path[i];
+        }
+    }
+    points.push_back(path.back());
     return points;
 }
 
@@ -99,6 +135,15 @@ static std::vector<Pose> computePath(const Grid& grid, const Pose& pose, const P
     }
     TileIndexes startTile = poseToTile(pose);
     TileIndexes goalTile = poseToTile(goal);
+    // A* would search the whole table before giving up
+    if (grid[goalTile.line][goalTile.column] == BLOCKED) {
+        return {};
+    }
+    // Nothing on the way: no path can be cheaper
+    float distance = std::hypot(goal.x - pose.x, goal.y - pose.y) / TILE_SIZE;
+    if (lineCost(grid, pose, goal) <= distance) {
+        return {goal};
+    }
 
     // static: too big for the stack. Only the pathfinding task may call this.
     static Parents parents;
@@ -115,7 +160,7 @@ static std::vector<Pose> computePath(const Grid& grid, const Pose& pose, const P
         TileIndexes tile = toExplore.top().indexes;
         toExplore.pop();
         if (tile.line == goalTile.line && tile.column == goalTile.column) {
-            return rebuildPath(parents, startTile, goal);
+            return straightenPath(grid, costs, pose, rebuildPath(parents, startTile, goal));
         }
 
         for (int dLine = -1; dLine <= 1; dLine++) {

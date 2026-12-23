@@ -24,4 +24,4 @@ add_host_test(testShared testShared.cpp)
 add_host_test(testLogic testMatch.cpp testIdentity.cpp testRole.cpp ../components/logic/src/match.cpp
               ../components/logic/src/identity.cpp ../components/logic/src/Role.cpp)
 add_host_test(testLidar testLidar.cpp ../components/lidar/src/scan.cpp)
-add_host_test(testPath testPath.cpp ../components/pathfinding/src/path.cpp)
+add_host_test(testPath testPath.cpp)

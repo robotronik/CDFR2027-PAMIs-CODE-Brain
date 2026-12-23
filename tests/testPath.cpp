@@ -1,4 +1,5 @@
-#include "pathfinding/path.hpp"
+// The .cpp, not the header: planPath has no obstacles yet, so the tests give computePath their own grid
+#include "../components/pathfinding/src/path.cpp"
 
 #include <gtest/gtest.h>
 
@@ -23,6 +24,76 @@ TEST(Path, straightLineIsOnlyTheGoal) {
     expectPose(trajectory.points[0], goal);
 }
 
+TEST(Path, emptyTableIsOnlyTheGoalAtAnyAngle) {
+    Pose goal = {707, 1311, 2};
+    Trajectory trajectory = planPath({-903, -1404, 0}, goal);
+    ASSERT_EQ(trajectory.points.size(), 1u);
+    expectPose(trajectory.points[0], goal);
+}
+
+// A wall across the table, open only at the high x end
+static Grid gridWithWall() {
+    Grid grid = {};
+    for (size_t line = 0; line < GRID_LINES - 10; line++) {
+        grid[line][GRID_COLUMNS / 2] = BLOCKED;
+    }
+    return grid;
+}
+
+TEST(Path, goesAroundAnObstacle) {
+    Grid grid = gridWithWall();
+    Pose pose = {-500, -1000, 0};
+    Pose goal = {-500, 1000, 1};
+    std::vector<Pose> points = computePath(grid, pose, goal);
+    ASSERT_GE(points.size(), 2u);
+    EXPECT_LE(points.size(), 3u);
+    expectPose(points.back(), goal);
+
+    Pose from = pose;
+    for (const Pose& point : points) {
+        int steps = std::ceil(distance(from, point)); // 1 mm
+        for (int i = 0; i <= steps; i++) {
+            float ratio = (float)i / steps;
+            TileIndexes tile = poseToTile({from.x + ratio * (point.x - from.x), from.y + ratio * (point.y - from.y), 0});
+            ASSERT_NE(grid[tile.line][tile.column], BLOCKED);
+        }
+        from = point;
+    }
+}
+
+// A costly band across the table, open only at the high x end
+TEST(Path, goesAroundACostlyArea) {
+    Grid grid = {};
+    for (size_t line = 0; line < GRID_LINES - 10; line++) {
+        for (size_t column = 30; column < 45; column++) {
+            grid[line][column] = 20;
+        }
+    }
+    Pose from = {0, -1000, 0};
+    std::vector<Pose> points = computePath(grid, from, {0, 1000, 0});
+    ASSERT_GE(points.size(), 2u);
+    for (const Pose& point : points) {
+        EXPECT_LE(lineCost(grid, from, point), distance(from, point) / TILE_SIZE + 1); // no costly tile, or just an edge
+        from = point;
+    }
+}
+
+TEST(Path, closedWallHasNoPath) {
+    Grid grid = {};
+    for (auto& line : grid) {
+        line[GRID_COLUMNS / 2] = BLOCKED;
+    }
+    EXPECT_TRUE(computePath(grid, {0, -1000, 0}, {0, 1000, 0}).empty());
+}
+
+TEST(Path, blockedGoalHasNoPath) {
+    Grid grid = {};
+    Pose goal = {0, 1000, 0};
+    TileIndexes tile = poseToTile(goal);
+    grid[tile.line][tile.column] = BLOCKED;
+    EXPECT_TRUE(computePath(grid, {0, -1000, 0}, goal).empty());
+}
+
 TEST(Path, goalInTheSameTile) {
     Trajectory trajectory = planPath({1, 1, 0}, {15, 15, 1});
     ASSERT_EQ(trajectory.points.size(), 1u);
@@ -41,7 +112,7 @@ TEST(Path, reachesTheGoalWhileReplanning) {
     static constexpr int MAX_STEPS = 300;
     Pose pose = {-903, -1404, 0};
     Pose goal = {707, 1311, 2};
-    float maxTravel = 1.1f * distance(pose, goal); // 8 directions cost up to 8% more than a straight line
+    float maxTravel = 1.01f * distance(pose, goal);
     float travel = 0;
     for (int i = 0; i < MAX_STEPS && distance(pose, goal) > 0.1f; i++) {
         Trajectory trajectory = planPath(pose, goal);
