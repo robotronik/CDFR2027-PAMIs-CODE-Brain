@@ -11,7 +11,7 @@ static constexpr float TILE_SIZE = 40.0f; // mm
 static constexpr uint8_t BLOCKED = 255;   // tile cost
 
 static constexpr float ROBOT_RADIUS = 70.0f; // mm, up to the wheels
-// Tuned in the ControlBoard's simulator, with TOLERANCE in straightenPath
+// Tuned in the simulator (CDFR2027-PAMIs-SIM), with TOLERANCE in straightenPath
 static constexpr float SAFETY_MARGIN = 100.0f;   // mm beyond the robot's radius where driving costs more
 static constexpr uint8_t SAFETY_MARGIN_COST = 2; // tile cost at its inner edge, 0 at its outer edge
 
@@ -36,8 +36,9 @@ using Parents = std::array<std::array<TileIndexes, GRID_COLUMNS>, GRID_LINES>;
 
 struct Box { // aligned with the table
         Point center;
-        float halfWidth;  // x, mm
-        float halfLength; // y, mm
+        float halfWidth;    // x, mm
+        float halfLength;   // y, mm
+        float radius = 0.0f; // rounds it: a robot is a box of size 0 with a radius
 };
 
 // 2027 rules, plan G.1: piles of 320 x 110 mm stones at the start of the match
@@ -108,7 +109,7 @@ static void addObjectToGrid(Grid& grid, const Box& object) {
             // From the closest point of the tile: the robot can be anywhere in it
             float dx = std::fabs(tile.x - object.center.x) - object.halfWidth - TILE_SIZE / 2;
             float dy = std::fabs(tile.y - object.center.y) - object.halfLength - TILE_SIZE / 2;
-            float distance = std::hypot(std::max(dx, 0.0f), std::max(dy, 0.0f));
+            float distance = std::hypot(std::max(dx, 0.0f), std::max(dy, 0.0f)) - object.radius;
             grid[line][column] = std::max(grid[line][column], costAtDistance(distance));
         }
     }

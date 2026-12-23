@@ -44,8 +44,8 @@ Host tests use GoogleTest: the installed one, else `tests/cmake/dependencies.cma
   maps the MAC to `PAMI_CONFIGS`; unknown MAC: no logic task, the PAMI stays still.
 - `lidar`, `pathfinding`, `mastLink`: publish their `Pami` values; mount offsets, opponents and moved objects in the
   pathfinding grid (it only has the starting objects) and mast protocol are TODO.
-- The ControlBoard repo's simulator (`sim/`) compiles `path.cpp` and drives a simulated robot with it: try pathfinding
-  changes there.
+- The [simulator](https://github.com/robotronik/CDFR2027-PAMIs-SIM) compiles `path.cpp` and drives a simulated robot
+  with it: try pathfinding changes there.
 - Debug: `DEBUG_ENABLE_*` in `main.cpp` turn tasks off. Never commit one set to `false`.
 - Host tests: the files with no IDF includes (`protocol.cpp`, `match.cpp`, `identity.cpp`, `Role.cpp`,
   `scan.cpp`, `path.cpp`) are built by `tests/`.

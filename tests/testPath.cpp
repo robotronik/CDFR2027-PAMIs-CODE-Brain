@@ -138,6 +138,21 @@ TEST(Path, freeTilesClearTheObjects) {
     }
 }
 
+TEST(Path, roundObjectsGrowInEveryDirection) {
+    static constexpr float RADIUS = 111.0f;
+    Grid grid = {};
+    addObjectToGrid(grid, {{0, 0}, 0, 0, RADIUS});
+    float cleared = RADIUS + ROBOT_RADIUS;
+    for (float angle = 0; angle < 6.28f; angle += 0.1f) {
+        TileIndexes inside = poseToTile({0.99f * cleared * std::cos(angle), 0.99f * cleared * std::sin(angle), 0});
+        // Two tiles further: a tile counts from its closest point
+        float outside = cleared + 2 * TILE_SIZE;
+        TileIndexes free = poseToTile({outside * std::cos(angle), outside * std::sin(angle), 0});
+        EXPECT_EQ(grid[inside.line][inside.column], BLOCKED) << angle;
+        EXPECT_NE(grid[free.line][free.column], BLOCKED) << angle;
+    }
+}
+
 TEST(Path, goalInTheSameTile) {
     Trajectory trajectory = planPath({1, 1, 0}, {15, 15, 1});
     ASSERT_EQ(trajectory.points.size(), 1u);
