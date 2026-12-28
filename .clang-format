@@ -1,14 +1,9 @@
 # Matches the existing code (see docs/style.md). Run on the files you touch:
 # clang-format -i <file>
-#
-# Options are pinned to what the repository already does. Legacy code that
-# disagrees (e.g. missing spaces after `if`) is left alone: docs/style.md says
-# not to rewrite old code just for style.
 BasedOnStyle: LLVM
 IndentWidth: 4
 ColumnLimit: 0
-# `public:`/`private:`/`protected:` indented one level inside the class, as in
-# the actions/, defs/ and navigation/ headers.
+# `public:`/`private:`/`protected:` indented one level inside the class.
 IndentAccessModifiers: true
 IndentCaseLabels: true
 PointerAlignment: Left
