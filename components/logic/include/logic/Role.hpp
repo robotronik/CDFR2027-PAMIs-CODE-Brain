@@ -22,8 +22,8 @@ struct RobotState {
 struct Goal {
         std::optional<Pose> pose;                   // empty: stay still
         std::optional<uint8_t> servos[SERVO_COUNT]; // empty: leave the servo alone
-        std::optional<Point> attacked;              // the PAMI there is no longer avoided
-        bool isDirect = false; // without the pathfinding: only the emergency stop watches
+        std::optional<Point> attackedPami;              // the PAMI there is no longer avoided
+        bool isDirect = false; // without the pathfinding: only the emergency stop watches, and it ignores the stones the mast sees
 };
 
 class Role {

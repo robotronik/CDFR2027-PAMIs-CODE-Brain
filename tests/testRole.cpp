@@ -10,7 +10,7 @@ struct Restless : Role {
         void setGoal() {
             goal.pose = Pose{1000, 0, 0};
             goal.servos[0] = 90;
-            goal.attacked = Point{0, 0};
+            goal.attackedPami = Point{0, 0};
         }
 };
 
@@ -33,5 +33,5 @@ TEST(Role, NoCommandOnceFinished) {
     Goal goal = role.run(Phase::Finished, {});
     EXPECT_FALSE(goal.pose.has_value());
     EXPECT_FALSE(goal.servos[0].has_value());
-    EXPECT_FALSE(goal.attacked.has_value());
+    EXPECT_FALSE(goal.attackedPami.has_value());
 }

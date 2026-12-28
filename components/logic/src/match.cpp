@@ -30,31 +30,31 @@ const char* phaseName(Phase phase) {
     return "?";
 }
 
-bool mustStop(const Pose& pose, const Pose& target, const std::vector<Square>& opponents, float stopDistanceMm) {
+bool mustStop(const Pose& pose, const Pose& target, const std::vector<Square>& obstacles, float stopDistanceMm) {
     float moveX = target.x - pose.x;
     float moveY = target.y - pose.y;
-    for (const Square& opponent : opponents) {
-        float dx = opponent.center.x - pose.x;
-        float dy = opponent.center.y - pose.y;
-        bool close = std::hypot(dx, dy) - opponent.length / 2 < stopDistanceMm;
-        bool ahead = dx * moveX + dy * moveY > 0; // a zero move is never ahead
-        if (close && ahead) {
+    for (const Square& obstacle : obstacles) {
+        float dx = obstacle.center.x - pose.x;
+        float dy = obstacle.center.y - pose.y;
+        bool isClose = std::hypot(dx, dy) - obstacle.length / 2 < stopDistanceMm;
+        bool isAhead = dx * moveX + dy * moveY > 0; // a zero move is never ahead
+        if (isClose && isAhead) {
             return true;
         }
     }
     return false;
 }
 
-bool isLaneBlocked(const Pose& pose, const Pose& target, const std::vector<Square>& opponents, float stopDistanceMm) {
+bool isLaneBlocked(const Pose& pose, const Pose& target, const std::vector<Square>& obstacles, float stopDistanceMm) {
     float moveX = target.x - pose.x;
     float moveY = target.y - pose.y;
     std::vector<Square> inLane;
-    for (const Square& opponent : opponents) {
-        float dx = opponent.center.x - pose.x;
-        float dy = opponent.center.y - pose.y;
+    for (const Square& obstacle : obstacles) {
+        float dx = obstacle.center.x - pose.x;
+        float dy = obstacle.center.y - pose.y;
         float aside = std::fabs(dx * moveY - dy * moveX) / std::hypot(moveX, moveY);
-        if (aside - opponent.length / 2 < LANE_HALF_WIDTH_MM) {
-            inLane.push_back(opponent);
+        if (aside - obstacle.length / 2 < LANE_HALF_WIDTH_MM) {
+            inLane.push_back(obstacle);
         }
     }
     // What is past the target isn't in the way

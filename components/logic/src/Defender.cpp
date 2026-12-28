@@ -8,7 +8,6 @@ static constexpr std::optional<uint8_t> ARM_FOLDED;
 static constexpr std::optional<uint8_t> ARM_DEPLOYED;
 // TODO: a bit less than what the arm reaches past the body. The rules only let the arm touch
 static constexpr float BODY_GAP_MM = 50;
-static constexpr float ROBOT_RADIUS_MM = 70;
 
 // Reaches the middle of our two side moats, 710 mm from the post
 static constexpr float GUARD_RADIUS_MM = 800;
@@ -51,9 +50,9 @@ void Defender::attack(const RobotState& state) {
     const Square* prey = state.pose ? findPrey(*state.pose, state) : nullptr;
     if (prey == nullptr) {
         lostCycles++;
-        if (!goal.attacked || lostCycles > LOST_CYCLES) {
+        if (!goal.attackedPami || lostCycles > LOST_CYCLES) {
             goal.pose = freeSpot(state, SPOT_STEP_MM);
-            goal.attacked.reset();
+            goal.attackedPami.reset();
             goal.servos[ARM_SERVO] = ARM_FOLDED;
         }
         return;
@@ -62,9 +61,9 @@ void Defender::attack(const RobotState& state) {
 
     // TODO: turn by the arm's angle on the body, 0 is the front
     float direction = std::atan2(prey->center.y - state.pose->y, prey->center.x - state.pose->x);
-    float distance = prey->length / 2 + BODY_GAP_MM + ROBOT_RADIUS_MM;
+    float distance = prey->length / 2 + BODY_GAP_MM + OWN_RADIUS;
     goal.pose = {prey->center.x - distance * std::cos(direction), prey->center.y - distance * std::sin(direction),
                  direction};
-    goal.attacked = prey->center;
+    goal.attackedPami = prey->center;
     goal.servos[ARM_SERVO] = ARM_DEPLOYED;
 }

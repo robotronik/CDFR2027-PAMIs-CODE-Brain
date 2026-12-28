@@ -76,7 +76,7 @@ static void markSent(OtaPort& port, SendState& state, uint32_t size) {
 }
 
 // True when the push is over, *result says how
-static bool handleReply(OtaPort& port, SendState& state, const uint8_t* rx, uint32_t size, SendResult* result) {
+static bool handlePushReply(OtaPort& port, SendState& state, const uint8_t* rx, uint32_t size, SendResult* result) {
     Reply reply;
     OtaReply ota;
     bool readable = decodeReply(rx, &reply);
@@ -128,7 +128,7 @@ static SendResult sendImage(OtaPort& port, uint32_t size, uint32_t crc) {
         markSent(port, state, size);
 
         SendResult result = SendResult::Failed;
-        if (handleReply(port, state, rx, size, &result)) {
+        if (handlePushReply(port, state, rx, size, &result)) {
             return result;
         }
     }

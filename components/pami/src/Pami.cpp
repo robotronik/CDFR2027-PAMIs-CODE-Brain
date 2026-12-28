@@ -41,9 +41,9 @@ std::vector<Square> opposingPamis(TableState& table) {
     return pamis;
 }
 
-void dropAttacked(std::vector<Square>& robots, Pami& pami) {
-    std::optional<Point> attacked;
-    if (!pami.attacked.get(&attacked, MAX_AGE) || !attacked) {
+void dropAttackedPami(std::vector<Square>& robots, Pami& pami) {
+    std::optional<Point> attackedPami;
+    if (!pami.attackedPami.get(&attackedPami, MAX_AGE) || !attackedPami) {
         return;
     }
     // Longer than a PAMI's diagonal: a main robot, even if it touches the PAMI
@@ -51,7 +51,7 @@ void dropAttacked(std::vector<Square>& robots, Pami& pami) {
     size_t closest = 0;
     float closestDistance = PAMI_LENGTH;
     for (size_t i = 0; i < robots.size(); i++) {
-        float distance = std::hypot(robots[i].center.x - attacked->x, robots[i].center.y - attacked->y);
+        float distance = std::hypot(robots[i].center.x - attackedPami->x, robots[i].center.y - attackedPami->y);
         if (robots[i].length < MAX_LENGTH && distance < closestDistance) {
             closest = i;
             closestDistance = distance;

@@ -62,51 +62,51 @@ TEST(OpposingPamis, OursAreLeftOut) {
 }
 
 // The lidar and the logic don't see it at the same place
-TEST(DropAttacked, DropsOnlyTheAttackedOne) {
+TEST(DropAttackedPami, DropsOnlyTheAttackedOne) {
     Pami pami;
-    pami.attacked.set({{0, 0}});
+    pami.attackedPami.set({{0, 0}});
     std::vector<Square> robots = {
         {{{300, 0}}, PAMI_LENGTH}, {{{30, 30}}, PAMI_LENGTH}, {{{0, -300}}, PAMI_LENGTH}};
-    dropAttacked(robots, pami);
+    dropAttackedPami(robots, pami);
     ASSERT_EQ(robots.size(), 2);
     EXPECT_FLOAT_EQ(robots[0].center.x, 300);
     EXPECT_FLOAT_EQ(robots[1].center.y, -300);
 }
 
 // The closest one, not the first
-TEST(DropAttacked, KeepsTheOneBesideIt) {
+TEST(DropAttackedPami, KeepsTheOneBesideIt) {
     Pami pami;
-    pami.attacked.set({{0, 0}});
+    pami.attackedPami.set({{0, 0}});
     std::vector<Square> robots = {{{{160, 0}}, 150}, {{{10, 0}}, 150}};
-    dropAttacked(robots, pami);
+    dropAttackedPami(robots, pami);
     ASSERT_EQ(robots.size(), 1);
     EXPECT_FLOAT_EQ(robots[0].center.x, 160);
 }
 
-TEST(DropAttacked, ForgetsAnOldAttack) {
+TEST(DropAttackedPami, ForgetsAnOldAttack) {
     Pami pami;
-    pami.attacked.set({{0, 0}});
+    pami.attackedPami.set({{0, 0}});
     std::this_thread::sleep_for(MAX_AGE + std::chrono::milliseconds(50));
     std::vector<Square> robots = {{{{0, 0}}, PAMI_LENGTH}};
-    dropAttacked(robots, pami);
+    dropAttackedPami(robots, pami);
     EXPECT_EQ(robots.size(), 1);
 }
 
 // They touch: the lidar sees one object
-TEST(DropAttacked, KeepsAMainRobotThatTouchesIt) {
+TEST(DropAttackedPami, KeepsAMainRobotThatTouchesIt) {
     Pami pami;
-    pami.attacked.set({{0, 0}});
+    pami.attackedPami.set({{0, 0}});
     std::vector<Square> robots = {{{{160, 0}}, MAIN_ROBOT_LENGTH}};
-    dropAttacked(robots, pami);
+    dropAttackedPami(robots, pami);
     EXPECT_EQ(robots.size(), 1);
 }
 
 // Once given up, it is an obstacle again at once
-TEST(DropAttacked, KeepsTheOneNoLongerAttacked) {
+TEST(DropAttackedPami, KeepsTheOneNoLongerAttacked) {
     Pami pami;
-    pami.attacked.set({{0, 0}});
-    pami.attacked.set(std::nullopt);
+    pami.attackedPami.set({{0, 0}});
+    pami.attackedPami.set(std::nullopt);
     std::vector<Square> robots = {{{{0, 0}}, PAMI_LENGTH}};
-    dropAttacked(robots, pami);
+    dropAttackedPami(robots, pami);
     EXPECT_EQ(robots.size(), 1);
 }

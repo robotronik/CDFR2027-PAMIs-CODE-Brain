@@ -26,14 +26,14 @@ static void expectHolds(const Goal& goal, const Square& opponent, float noise) {
     float maxAngleError = noise > 0 ? 0.3f : 0.1f;
     EXPECT_GT(std::cos(goal.pose->theta - direction), std::cos(maxAngleError));
 
-    ASSERT_TRUE(goal.attacked.has_value());
-    EXPECT_LT(std::hypot(goal.attacked->x - opponent.center.x, goal.attacked->y - opponent.center.y), noise + 1);
+    ASSERT_TRUE(goal.attackedPami.has_value());
+    EXPECT_LT(std::hypot(goal.attackedPami->x - opponent.center.x, goal.attackedPami->y - opponent.center.y), noise + 1);
 }
 
 static void expectWaits(const Goal& goal, const Pose& post) {
     ASSERT_TRUE(goal.pose.has_value());
     EXPECT_LT(distanceBetween(*goal.pose, post), 1);
-    EXPECT_FALSE(goal.attacked.has_value());
+    EXPECT_FALSE(goal.attackedPami.has_value());
 }
 
 TEST(Defender, StaysStillBeforeTheAttack) {
@@ -43,7 +43,7 @@ TEST(Defender, StaysStillBeforeTheAttack) {
     for (Phase phase : {Phase::Waiting, Phase::Stable}) {
         Goal goal = scene.runCycle(phase);
         EXPECT_FALSE(goal.pose.has_value()) << phaseName(phase);
-        EXPECT_FALSE(goal.attacked.has_value()) << phaseName(phase);
+        EXPECT_FALSE(goal.attackedPami.has_value()) << phaseName(phase);
     }
 }
 
@@ -89,7 +89,7 @@ TEST(Defender, WaitsBesideARobotParkedOnItsPost) {
         scene.state.robots = {mainRobot}; // not to attack
         Goal goal = scene.runCycles(ATTACK_CYCLES);
         ASSERT_TRUE(goal.pose.has_value());
-        EXPECT_FALSE(goal.attacked.has_value());
+        EXPECT_FALSE(goal.attackedPami.has_value());
         EXPECT_GT(gap(*goal.pose, mainRobot), 0);
         EXPECT_LT(distanceBetween(*goal.pose, post), 600); // still near it
         EXPECT_LT(distanceBetween(*scene.state.pose, *goal.pose), 1);
@@ -162,8 +162,8 @@ TEST(Defender, NoiseDoesntMakeItSwitchBetweenTwoOpponents) {
     for (int rotation = 0; rotation < 100; rotation++) {
         scene.seeOpponents({noisy(left), noisy(right)});
         Goal goal = scene.runCycles(CYCLES_PER_ROTATION);
-        ASSERT_TRUE(goal.attacked.has_value());
-        bool isLeft = goal.attacked->x < 0;
+        ASSERT_TRUE(goal.attackedPami.has_value());
+        bool isLeft = goal.attackedPami->x < 0;
         if (rotation > 0 && isLeft != wasLeft) {
             switches++;
         }

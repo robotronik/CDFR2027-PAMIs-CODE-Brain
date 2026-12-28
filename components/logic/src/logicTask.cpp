@@ -141,7 +141,7 @@ static std::string findDanger(const std::optional<Pose>& target, const RobotStat
     if (!pami->table.obstacles.get(&obstacles, MAX_AGE)) {
         return "no lidar";
     }
-    dropAttacked(obstacles, *pami);
+    dropAttackedPami(obstacles, *pami);
 
     bool isBlocked = target && mustStop(*state.pose, *target, obstacles, STOP_DISTANCE_MM);
     if (isBlocked) {
@@ -204,7 +204,7 @@ static void cycle() {
 
     RobotState state = readState();
     Goal goal = role->run(phase, state);
-    pami->attacked.set(goal.attacked);
+    pami->attackedPami.set(goal.attackedPami);
     std::optional<Pose> target = goal.pose;
     if (goal.pose && !goal.isDirect) {
         target = driveTo(*goal.pose);

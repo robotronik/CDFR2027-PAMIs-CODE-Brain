@@ -21,7 +21,7 @@ static inline bool succeeded(esp_err_t err, const char* step) {
     return err == ESP_OK;
 }
 
-bool wifiStart() {
+bool startWifi() {
     if (strlen(CONFIG_WIFI_SSID) == 0) {
         ESP_LOGI(TAG, "no SSID set");
         return false;

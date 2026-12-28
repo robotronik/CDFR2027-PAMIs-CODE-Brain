@@ -33,7 +33,7 @@ static constexpr int CORE = 0;
 
 static std::atomic<bool> finished{false};
 
-static inline bool sameImage(const esp_app_desc_t& a, const esp_app_desc_t& b) {
+static inline bool isSameImage(const esp_app_desc_t& a, const esp_app_desc_t& b) {
     return memcmp(a.app_elf_sha256, b.app_elf_sha256, sizeof(a.app_elf_sha256)) == 0;
 }
 
@@ -64,7 +64,7 @@ static bool wasRolledBack(const esp_app_desc_t& image) {
     if (invalidPart == nullptr || esp_ota_get_partition_description(invalidPart, &invalid) != ESP_OK) {
         return false;
     }
-    return sameImage(image, invalid);
+    return isSameImage(image, invalid);
 }
 
 // Empty if the served image is new and should be installed
@@ -76,7 +76,7 @@ static std::optional<OtaResult> whySkipped(esp_https_ota_handle_t handle, bool v
     if (esp_https_ota_get_img_desc(handle, &offered) != ESP_OK) {
         return OtaResult::Failed;
     }
-    if (sameImage(offered, *esp_app_get_description())) {
+    if (isSameImage(offered, *esp_app_get_description())) {
         return OtaResult::Same;
     }
     if (wasRolledBack(offered)) {

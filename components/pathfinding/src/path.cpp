@@ -10,7 +10,6 @@
 static constexpr float TILE_SIZE = 40.0f; // mm
 static constexpr uint8_t BLOCKED = 255;   // tile cost
 
-static constexpr float ROBOT_RADIUS = 70.0f; // mm, up to the wheels
 // Tuned in the simulator (CDFR2027-PAMIs-SIM), with TOLERANCE in straightenPath
 static constexpr float SAFETY_MARGIN = 100.0f;   // mm beyond the robot's radius where driving costs more
 static constexpr uint8_t SAFETY_MARGIN_COST = 2; // tile cost at its inner edge, 0 at its outer edge
@@ -36,8 +35,8 @@ using Parents = std::array<std::array<TileIndexes, GRID_COLUMNS>, GRID_LINES>;
 
 struct Box {
         Point center;
-        float halfWidth;     // along x at theta 0, mm
-        float halfLength;    // along y at theta 0, mm
+        float halfX;     // along x at theta 0, mm
+        float halfY;    // along y at theta 0, mm
         float radius = 0.0f; // rounds it: a robot is a box of size 0 with a radius
         float theta = 0.0f;  // rad, counter-clockwise
 };
@@ -92,7 +91,7 @@ static float calculateHeuristic(TileIndexes tile1, TileIndexes tile2) {
 }
 
 static uint8_t costAtDistance(float distance) {
-    float margin = distance - ROBOT_RADIUS;
+    float margin = distance - OWN_RADIUS;
     if (margin < 0.0f) {
         return BLOCKED;
     }
@@ -116,8 +115,8 @@ static void addObjectToGrid(Grid& grid, const Box& object) {
     float halfTile = TILE_SIZE / 2 * (std::fabs(cosTheta) + std::fabs(sinTheta));
 
     // No tile further from the center has a cost: the others are skipped to save time
-    float halfDiagonal = std::hypot(object.halfWidth, object.halfLength);
-    float reach = halfDiagonal + object.radius + ROBOT_RADIUS + SAFETY_MARGIN + TILE_SIZE;
+    float halfDiagonal = std::hypot(object.halfX, object.halfY);
+    float reach = halfDiagonal + object.radius + OWN_RADIUS + SAFETY_MARGIN + TILE_SIZE;
     size_t firstLine = clampToGrid(object.center.x - reach, TABLE_HALF_WIDTH, GRID_LINES);
     size_t lastLine = clampToGrid(object.center.x + reach, TABLE_HALF_WIDTH, GRID_LINES);
     size_t firstColumn = clampToGrid(object.center.y - reach, TABLE_HALF_LENGTH, GRID_COLUMNS);
@@ -131,8 +130,8 @@ static void addObjectToGrid(Grid& grid, const Box& object) {
             float localX = offsetX * cosTheta + offsetY * sinTheta;
             float localY = offsetY * cosTheta - offsetX * sinTheta;
             // From the closest point of the tile: the robot can be anywhere in it
-            float dx = std::fabs(localX) - object.halfWidth - halfTile;
-            float dy = std::fabs(localY) - object.halfLength - halfTile;
+            float dx = std::fabs(localX) - object.halfX - halfTile;
+            float dy = std::fabs(localY) - object.halfY - halfTile;
             float distance = std::hypot(std::max(dx, 0.0f), std::max(dy, 0.0f)) - object.radius;
             grid[line][column] = std::max(grid[line][column], costAtDistance(distance));
         }

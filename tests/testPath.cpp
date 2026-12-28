@@ -83,7 +83,7 @@ TEST(Path, KeepsAwayWhenThereIsRoom) {
         for (float ratio = 0; ratio <= 1; ratio += 0.001f) {
             float x = from.x + ratio * (point.x - from.x);
             float y = from.y + ratio * (point.y - from.y);
-            ASSERT_GE(std::hypot(x, y) - RADIUS, ROBOT_RADIUS + 50);
+            ASSERT_GE(std::hypot(x, y) - RADIUS, OWN_RADIUS + 50);
         }
         from = point;
     }
@@ -102,8 +102,8 @@ TEST(Path, ClosedWallEndsBesideIt) {
 }
 
 static float distanceToBox(const Pose& pose, const Box& box) {
-    float dx = std::max(std::fabs(pose.x - box.center.x) - box.halfWidth, 0.0f);
-    float dy = std::max(std::fabs(pose.y - box.center.y) - box.halfLength, 0.0f);
+    float dx = std::max(std::fabs(pose.x - box.center.x) - box.halfX, 0.0f);
+    float dy = std::max(std::fabs(pose.y - box.center.y) - box.halfY, 0.0f);
     return std::hypot(dx, dy);
 }
 
@@ -126,10 +126,10 @@ TEST(Path, FreeTilesClearTheObjects) {
                 continue;
             }
             for (const Box& quarry : QUARRIES) {
-                ASSERT_GE(distanceToBox(pose, quarry), ROBOT_RADIUS) << x << " " << y;
+                ASSERT_GE(distanceToBox(pose, quarry), OWN_RADIUS) << x << " " << y;
             }
-            ASSERT_LE(std::fabs(x), TABLE_HALF_WIDTH - ROBOT_RADIUS);
-            ASSERT_LE(std::fabs(y), TABLE_HALF_LENGTH - ROBOT_RADIUS);
+            ASSERT_LE(std::fabs(x), TABLE_HALF_WIDTH - OWN_RADIUS);
+            ASSERT_LE(std::fabs(y), TABLE_HALF_LENGTH - OWN_RADIUS);
         }
     }
 }
@@ -142,7 +142,7 @@ TEST(Path, FreeTilesClearTurnedStones) {
         // Every few mm: the stone can be anywhere on its tile
         for (float shift = 0; shift < TILE_SIZE; shift += 7) {
             Grid grid = {};
-            addObjectToGrid(grid, {{shift, shift}, STONE.halfWidth, STONE.halfLength, 0, theta});
+            addObjectToGrid(grid, {{shift, shift}, STONE.halfX, STONE.halfY, 0, theta});
             for (float x = -350; x < 350; x += 3) {
                 for (float y = -350; y < 350; y += 3) {
                     TileIndexes tile = poseToTile({x, y, 0});
@@ -152,7 +152,7 @@ TEST(Path, FreeTilesClearTurnedStones) {
                     float dx = x - shift;
                     float dy = y - shift;
                     Pose fromStone = {dx * std::cos(theta) + dy * std::sin(theta), dy * std::cos(theta) - dx * std::sin(theta), 0};
-                    ASSERT_GE(distanceToBox(fromStone, STONE), ROBOT_RADIUS - 0.01f) << "turned " << degrees << " at " << x << " " << y;
+                    ASSERT_GE(distanceToBox(fromStone, STONE), OWN_RADIUS - 0.01f) << "turned " << degrees << " at " << x << " " << y;
                 }
             }
         }
@@ -191,7 +191,7 @@ TEST(Path, ReachesTheGoalWhileReplanning) {
         pose.y += ratio * (target.y - pose.y);
         travel += ratio * left;
         for (const Box& quarry : QUARRIES) {
-            ASSERT_GE(distanceToBox(pose, quarry), ROBOT_RADIUS);
+            ASSERT_GE(distanceToBox(pose, quarry), OWN_RADIUS);
         }
     }
     EXPECT_LE(distance(pose, goal), 0.1f);

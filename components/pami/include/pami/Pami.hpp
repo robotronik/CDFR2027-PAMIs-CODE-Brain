@@ -42,6 +42,7 @@ struct Stone : GameObject {
 // The largest squares the rules allow, deployed: the mast sees where a robot is, not its size
 constexpr float MAIN_ROBOT_LENGTH = 350.0f; // mm
 constexpr float PAMI_LENGTH = 175.0f;       // mm
+constexpr float OWN_RADIUS = 70.0f;         // mm, our PAMI up to the wheels
 
 constexpr float TABLE_HALF_WIDTH = 1000.0f;  // x, mm
 constexpr float TABLE_HALF_LENGTH = 1500.0f; // y, mm
@@ -78,7 +79,7 @@ struct Pami {
         // Set by the logic once pose is the start pose, in the table frame
         std::atomic<bool> hasStarted{false};
         Shared<Pose> goal;              // logic
-        Shared<std::optional<Point>> attacked; // logic: the PAMI the defender attacks
+        Shared<std::optional<Point>> attackedPami; // logic: the PAMI the defender attacks
         Shared<std::vector<Pose>> path; // pathfinding. Its last point is the goal it was planned for
 };
 
@@ -89,4 +90,4 @@ std::vector<Square> knownRobots(TableState& table);
 // The ones we may attack. Empty without the mast: we couldn't tell them from ours
 std::vector<Square> opposingPamis(TableState& table);
 // The PAMI we attack is not an obstacle, but what is beside it is
-void dropAttacked(std::vector<Square>& robots, Pami& pami);
+void dropAttackedPami(std::vector<Square>& robots, Pami& pami);

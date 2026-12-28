@@ -46,7 +46,7 @@ extern "C" void app_main(void) {
     }
 
     initNvs();
-    if (!wifiStart()) {
+    if (!startWifi()) {
         ESP_LOGW(TAG, "Wi-Fi off");
     }
 

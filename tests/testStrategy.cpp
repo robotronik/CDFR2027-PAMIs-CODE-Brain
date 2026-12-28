@@ -87,7 +87,7 @@ TEST(Strategy, DefenderAttacksAnOpponentOnEachOfOurMoats) {
         Scene scene(defender, config.start, config.post);
         scene.seeOpponents({opponent});
         Goal goal = scene.runCycles(ATTACK_CYCLES);
-        EXPECT_TRUE(goal.attacked.has_value()) << moat.x;
+        EXPECT_TRUE(goal.attackedPami.has_value()) << moat.x;
         EXPECT_GT(gap(*scene.state.pose, opponent), 0) << moat.x;
     }
 }
