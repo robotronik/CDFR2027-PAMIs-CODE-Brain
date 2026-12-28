@@ -16,7 +16,7 @@ static const char* TAG = "main";
 
 // Debug: false = not started. To turn off Wi-Fi and OTA, empty WIFI_SSID in menuconfig
 static constexpr bool DEBUG_ENABLE_CONTROL_LINK = true; // if false, set DEBUG_ENABLE_LOGIC to false too
-static constexpr bool DEBUG_ENABLE_MAST_LINK = true;
+static constexpr bool DEBUG_ENABLE_MAST_LINK = true; // if false, the match never starts
 static constexpr bool DEBUG_ENABLE_LIDAR = true; // if false, no obstacle avoidance
 static constexpr bool DEBUG_ENABLE_PATHFINDING = true;
 static constexpr bool DEBUG_ENABLE_LOGIC = true;
@@ -54,9 +54,6 @@ extern "C" void app_main(void) {
     if (!startOta(controlLink)) {
         ESP_LOGE(TAG, "ota failed to start");
     }
-    if (DEBUG_ENABLE_MAST_LINK && !startMastLink(pami)) {
-        ESP_LOGE(TAG, "mast link failed to start");
-    }
     if (DEBUG_ENABLE_LIDAR && !startLidar(pami, LIDAR_PINS)) {
         ESP_LOGE(TAG, "lidar failed to start");
     }
@@ -74,11 +71,14 @@ extern "C" void app_main(void) {
         return;
     }
     ESP_LOGI(TAG, "PAMI %d, %s", config->id, roleName(config->role));
+    if (DEBUG_ENABLE_MAST_LINK && !startMastLink(pami, config->id)) {
+        ESP_LOGE(TAG, "mast link failed to start");
+    }
 
     static Attacker attacker;
     static Defender defender;
     Role& role = config->role == RoleId::Attacker ? static_cast<Role&>(attacker) : defender;
-    static LogicTask logicTask(pami, controlLink, role, config->start);
+    static LogicTask logicTask(pami, controlLink, role, *config);
     if (DEBUG_ENABLE_LOGIC && !logicTask.start()) {
         ESP_LOGE(TAG, "logic failed to start");
     }

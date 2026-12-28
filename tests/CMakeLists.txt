@@ -8,7 +8,8 @@ include(GoogleTest)
 
 # Only files with no IDF includes are built here
 include_directories(../components/pami/include ../components/controlLink/include ../components/logic/include
-                    ../components/lidar/include ../components/pathfinding/include)
+                    ../components/lidar/include ../components/pathfinding/include
+                    ../components/mastLink/include)
 link_libraries(GTest::gtest_main)
 
 function(add_host_test name)
@@ -25,3 +26,4 @@ add_host_test(testLogic testMatch.cpp testIdentity.cpp testRole.cpp ../component
               ../components/logic/src/identity.cpp ../components/logic/src/Role.cpp)
 add_host_test(testLidar testLidar.cpp ../components/lidar/src/scan.cpp)
 add_host_test(testPath testPath.cpp)
+add_host_test(testMastLink testMastLink.cpp ../components/mastLink/src/protocol.cpp)

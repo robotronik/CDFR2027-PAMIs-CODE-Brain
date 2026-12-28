@@ -32,9 +32,9 @@ Host tests use GoogleTest: the installed one, else `tests/cmake/dependencies.cma
   [wiki](https://github.com/robotronik/CDFR2027-PAMIs-CODE-Control/wiki/BrainBoard-SPI-Protocol).
   Only the logic sends commands. Replies run one exchange behind. A ControlBoard restart sets
   `pami.controlRestarted` (its flag lasts one reply) until the logic clears it.
-  Before the start signal, poses are in the OTOS frame (origin at power-on). At it, the logic sends
-  `setPose(PamiConfig::start)`: from then on everything is in the table frame (mm from the table center, x across the
-  2000 mm width, y along the 3000 mm length, rad CCW).
+  Before the start signal (from the mast), poses are in the OTOS frame (origin at power-on). At it, the logic sends
+  `setPose(startPose(config, team))`: from then on everything is in the table frame (mm from the table center, x across
+  the 2000 mm width, y along the 3000 mm length, rad CCW).
 - `wifi`: station started from `app_main`, left on (OTA at boot, the vision mast during a match). Empty
   `WIFI_SSID` in menuconfig = Wi-Fi and OTA off. `sdkconfig` holds the credentials: never commit it.
 - `ota`: one-shot task at boot, updates the Brain and the ControlBoard. `otaFinished()` holds the match start:
@@ -43,9 +43,12 @@ Host tests use GoogleTest: the installed one, else `tests/cmake/dependencies.cma
 - `logic`: the only task that commands the ControlBoard. `app_main` picks the `Role` from `identity.cpp`, which
   maps the MAC to `PAMI_CONFIGS`; unknown MAC: no logic task, the PAMI stays still.
 - `lidar`, `pathfinding`, `mastLink`: publish their `Pami` values; mount offsets, opponents and moved objects in the
-  pathfinding grid (it only has the starting objects) and mast protocol are TODO.
-- The [simulator](https://github.com/robotronik/CDFR2027-PAMIs-SIM) compiles `path.cpp` and drives a simulated robot
-  with it: try pathfinding changes there.
+  pathfinding grid (it only has the starting objects) are TODO.
+- `mastLink`: UDP exchange with the vision mast (`protocol.hpp`), which gives the team, the start signal and what it
+  sees on the table. Without it the match never starts.
+- The [simulator](https://github.com/robotronik/CDFR2027-PAMIs-SIM) compiles `path.cpp`, `scan.cpp` and
+  `components/logic` (all but `LogicTask.cpp`: no IDF includes in the other files) and plays a whole match with them:
+  try the roles and the pathfinding there. Its `Robot::decide` follows `LogicTask::cycle`: keep them in step.
 - Debug: `DEBUG_ENABLE_*` in `main.cpp` turn tasks off. Never commit one set to `false`.
 - Host tests: the files with no IDF includes (`protocol.cpp`, `match.cpp`, `identity.cpp`, `Role.cpp`,
   `scan.cpp`, `path.cpp`) are built by `tests/`.

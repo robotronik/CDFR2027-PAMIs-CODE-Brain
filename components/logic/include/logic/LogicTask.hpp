@@ -4,6 +4,7 @@
 
 #include "controlLink/ControlLink.hpp"
 #include "logic/Role.hpp"
+#include "logic/identity.hpp"
 #include "logic/match.hpp"
 #include "pami/Pami.hpp"
 
@@ -17,9 +18,8 @@ constexpr Move STOP = {true, {}};
 // The only task that commands the ControlBoard. Must outlive its task, so keep it static.
 class LogicTask {
     public:
-        // startPose: this PAMI's pose at the start signal, in the table frame
-        LogicTask(Pami& pami, ControlLink& link, Role& role, const Pose& startPose)
-            : pami(pami), link(link), role(role), startPose(startPose) {}
+        LogicTask(Pami& pami, ControlLink& link, Role& role, const PamiConfig& config)
+            : pami(pami), link(link), role(role), config(config) {}
         bool start();
 
     private:
@@ -38,12 +38,12 @@ class LogicTask {
         Pami& pami;
         ControlLink& link;
         Role& role;
-        Pose startPose;
+        const PamiConfig& config;
         bool started = false;
+        bool hasRefusedStart = false;
         std::chrono::steady_clock::time_point startTime;
         Phase lastPhase = Phase::Waiting;
         bool emergencyStop = false;
-        bool poseSet = false;
         bool hasSent = false;
         Move lastSent = {};
         std::optional<uint8_t> servos[SERVO_COUNT];

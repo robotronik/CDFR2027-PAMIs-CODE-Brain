@@ -28,3 +28,12 @@ const PamiConfig* findConfig(const uint8_t* mac) {
     }
     return nullptr;
 }
+
+Pose startPose(const PamiConfig& config, Team team) {
+    Pose pose = config.start;
+    if (team == Team::Yellow) {
+        pose.y = -pose.y;
+        pose.theta = -pose.theta;
+    }
+    return pose;
+}

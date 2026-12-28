@@ -1,5 +1,7 @@
 #include "logic/LogicTask.hpp"
 
+#include <inttypes.h>
+
 #include <algorithm>
 
 #include "esp_log.h"
@@ -12,8 +14,6 @@ static constexpr int PERIOD_MS = 20;
 static constexpr int PRIORITY = 10; // above the LIDAR and the pathfinding
 static constexpr int STACK_BYTES = 4096;
 static constexpr int CORE = 1;
-// To the closest side. shortcut: placeholder distance, tune it on the table (open question)
-static constexpr float STOP_DISTANCE_MM = 300;
 
 static inline bool samePose(const Pose& a, const Pose& b) {
     return a.x == b.x && a.y == b.y && a.theta == b.theta;
@@ -49,11 +49,6 @@ void LogicTask::run() {
     }
 }
 
-// TODO: where the start signal comes from (pull cord, mast) is an open question; until then the match never starts
-static inline bool startSignal() {
-    return false;
-}
-
 void LogicTask::cycle() {
     std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
     updateStart(now);
@@ -78,18 +73,39 @@ void LogicTask::updateStart(std::chrono::steady_clock::time_point now) {
     if (!otaFinished()) {
         return;
     }
-    if (startSignal()) {
-        started = true;
-        startTime = now;
+    // The mast repeats it until we start: an older one comes from a cord pulled by mistake
+    if (!pami.startTime.get(&startTime, MAX_AGE)) {
+        return;
     }
+    int64_t elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - startTime).count();
+    // Booted during the attack: not at its start pose any more, so it stays still
+    if (matchPhase(true, elapsedMs) != Phase::Stable) {
+        if (!hasRefusedStart) {
+            ESP_LOGW(TAG, "start refused: too late in the match");
+            hasRefusedStart = true;
+        }
+        return;
+    }
+    started = true;
+    ESP_LOGI(TAG, "match started %" PRId64 " ms ago", elapsedMs);
 }
 
 // False while the queue is full: no move until the ControlBoard has the table frame
 bool LogicTask::sendStartPose() {
-    if (!poseSet) {
-        poseSet = link.setPose(startPose.x, startPose.y, startPose.theta);
+    if (pami.hasStarted) {
+        return true;
     }
-    return poseSet;
+    Team team;
+    if (!pami.team.get(&team)) {
+        return false;
+    }
+    Pose pose = startPose(config, team);
+    if (!link.setPose(pose.x, pose.y, pose.theta)) {
+        return false;
+    }
+    ESP_LOGI(TAG, "start pose sent, %s team", team == Team::Blue ? "blue" : "yellow");
+    pami.hasStarted = true;
+    return true;
 }
 
 Phase LogicTask::updatePhase(std::chrono::steady_clock::time_point now) {

@@ -31,16 +31,35 @@ struct Square : GameObject {
         float length; // mm, what is seen of it
 };
 
+// A box of 320 x 110 x 110 mm: 110 x 110 on the table when it stands
+struct Stone : GameObject {
+        float theta;
+        float length; // mm, along theta
+        float width;  // mm
+};
+
+// The largest squares the rules allow, deployed: the mast sees where a robot is, not its size
+constexpr float MAIN_ROBOT_LENGTH = 350.0f; // mm
+constexpr float PAMI_LENGTH = 175.0f;       // mm
+
 constexpr float TABLE_HALF_WIDTH = 1000.0f;  // x, mm
 constexpr float TABLE_HALF_LENGTH = 1500.0f; // y, mm
 
 struct TableState {
-        Shared<std::vector<Point>> allies; // mastLink
+        struct {
+                Shared<std::vector<Square>> pamis;      // mastLink
+                Shared<std::vector<Square>> mainRobots; // mastLink
+        } allies;
         struct {
                 Shared<std::vector<Square>> fromLidar; // lidar
-                Shared<std::vector<Point>> fromMast;  // mastLink
+                Shared<std::vector<Square>> fromMast;  // mastLink. Main robots only: PAMIs have no ArUco tag
         } opponents;
-        Shared<std::vector<Point>> gameObjects; // mastLink
+        Shared<std::vector<Stone>> stones; // mastLink
+};
+
+enum class Team : uint8_t {
+    Blue = 1,
+    Yellow = 2,
 };
 
 // Older data is treated as absent (ControlBoard unplugged, LIDAR silent, mast Wi-Fi down)
@@ -52,6 +71,10 @@ struct Pami {
         // Set by ControlLink, cleared by the logic: FLAG_RESTARTED lasts one reply, the logic could miss it
         std::atomic<bool> controlRestarted{false};
         TableState table;
+        Shared<Team> team;                                       // mastLink, written before startTime
+        Shared<std::chrono::steady_clock::time_point> startTime; // mastLink, when the start cord was pulled
+        // Set by the logic when it sends the start pose: pose is in the table frame about 2 SPI exchanges later
+        std::atomic<bool> hasStarted{false};
         Shared<Pose> goal;              // logic
         Shared<std::vector<Pose>> path; // pathfinding. Its last point is the goal it was planned for
 };

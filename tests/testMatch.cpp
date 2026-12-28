@@ -27,7 +27,6 @@ static const Pose EAST = {1000, 0, 0};
 static const Pose WEST = {-1000, 0, 0};
 
 constexpr float STOP_DISTANCE = 300;
-constexpr float PAMI_LENGTH = 175;
 constexpr float ROBOT_LENGTH = 495; // a main robot seen by its corner
 
 TEST(MustStop, CloseOpponentAhead) {
