@@ -50,4 +50,3 @@ start signal, poses are in the ControlBoard's own frame (origin at power-on).
 - Never commit `sdkconfig` (Wi-Fi password), `.claude/`, or a `DEBUG_ENABLE_*` set to `false`.
 - Files the host tests build have no IDF includes: keep it so.
 - Placeholders still to measure or fill in: `grep -rn "TODO\|shortcut:" components main`.
-- Commits go straight to `master`, message style `(type:) summary` (e.g. `(feat:)`, `(refactor:)`, `(cleanup:)`).
