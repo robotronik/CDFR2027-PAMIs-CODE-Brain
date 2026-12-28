@@ -131,7 +131,7 @@ struct Labels {
 static Labels label(std::vector<Point> points, const Pose& pose, TableState& table) {
     Point lidar = {pose.x, pose.y};
     std::vector<Stone> stones;
-    table.stones.get(&stones, MAX_AGE);
+    table.stones.get(&stones);
 
     Labels labels;
     dropStones(points, stones);

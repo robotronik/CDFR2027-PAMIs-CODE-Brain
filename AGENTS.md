@@ -29,7 +29,7 @@ cmake -S tests -B tests/build && cmake --build tests/build && ctest --test-dir t
 - `controlLink`: replies run one exchange behind.
 - `mastLink`: the vision mast gives the team, the start signal, and the robots and stones it sees.
 - `lidar`: what the mast doesn't know is an opposing PAMI. The emergency stop trusts only the lidar: without it, the PAMI
-  doesn't move. It ignores the stones the mast sees: only the path avoids them.
+  doesn't move. It ignores the stones the mast saw last: only the path avoids them.
 - `ota`: updates both boards at boot. The match can't start before it ends: a push holds the SPI bus.
 
 Frame: mm from the table center, x across the 2000 mm width, y along the 3000 mm length, rad counter-clockwise. Before the

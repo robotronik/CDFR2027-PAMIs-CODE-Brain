@@ -27,7 +27,7 @@ static inline void logObjects(const std::vector<Square>& objects) {
 // The points on what the mast knows are dropped: the rest is opposing PAMIs
 static void publishObjects(std::vector<Point>& points, const Point& lidar, TableState& table) {
     std::vector<Stone> stones;
-    table.stones.get(&stones, MAX_AGE); // none if the mast is silent: they count as obstacles
+    table.stones.get(&stones); // no age limit, like the path that avoids them: else, without the mast, each one is a robot
     dropStones(points, stones);
     std::vector<Square> obstacles = findObjects(points, lidar);
     table.obstacles.set(obstacles);
