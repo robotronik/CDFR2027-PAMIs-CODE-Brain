@@ -244,6 +244,17 @@ static std::vector<Pose> computePath(const Grid& grid, const Pose& pose, const P
         return {goal};
     }
 
+    // From the goal to the closest free tile, 0 if the goal is free. Else A* would search the whole table for a closer one
+    float shortestLeft = INFINITY;
+    for (size_t line = 0; line < GRID_LINES; line++) {
+        for (size_t column = 0; column < GRID_COLUMNS; column++) {
+            if (grid[line][column] != BLOCKED) {
+                TileIndexes tile = {(uint8_t)line, (uint8_t)column};
+                shortestLeft = std::min(shortestLeft, calculateHeuristic(tile, goalTile));
+            }
+        }
+    }
+
     // static: too big for the stack. Only the pathfinding task may call this.
     static Parents parents;
     static Costs costs; // from the start
@@ -262,15 +273,15 @@ static std::vector<Pose> computePath(const Grid& grid, const Pose& pose, const P
         TileIndexes tile = toExplore.top().indexes;
         toExplore.pop();
         bool isFree = grid[tile.line][tile.column] != BLOCKED;
-        bool isGoal = tile.line == goalTile.line && tile.column == goalTile.column;
-        if (isFree && isGoal) {
-            return straightenPath(grid, costs, pose, rebuildPath(parents, startTile, goal));
-        }
+        float left = calculateHeuristic(tile, goalTile);
         if (isFree) {
             isLeaving = false;
         }
-        if (isFree && calculateHeuristic(tile, goalTile) < calculateHeuristic(closest, goalTile)) {
+        if (isFree && left < calculateHeuristic(closest, goalTile)) {
             closest = tile;
+        }
+        if (isFree && left <= shortestLeft) {
+            break;
         }
 
         for (int dLine = -1; dLine <= 1; dLine++) {
@@ -302,7 +313,9 @@ static std::vector<Pose> computePath(const Grid& grid, const Pose& pose, const P
     if (grid[closest.line][closest.column] == BLOCKED) {
         return {};
     }
-    return straightenPath(grid, costs, pose, rebuildPath(parents, startTile, tileToPose(closest, goal.theta)));
+    bool isGoal = closest.line == goalTile.line && closest.column == goalTile.column;
+    Pose end = isGoal ? goal : tileToPose(closest, goal.theta);
+    return straightenPath(grid, costs, pose, rebuildPath(parents, startTile, end));
 }
 
 std::vector<Pose> planPath(const Pose& pose, const Pose& goal, const std::vector<Stone>& stones,
