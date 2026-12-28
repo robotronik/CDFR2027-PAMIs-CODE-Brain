@@ -52,13 +52,13 @@ Host tests use GoogleTest: the installed one, else `tests/cmake/dependencies.cma
   for anything close ahead, and after 1 s takes it for parked: then only what is in its lane counts.
 - `mastLink`: UDP exchange with the vision mast (`protocol.hpp`), which gives the team, the start signal and what it
   sees on the table. Without it the match never starts.
-- The [simulator](https://github.com/robotronik/CDFR2027-PAMIs-SIM) compiles `path.cpp`, `scan.cpp`,
+- The [simulator](https://github.com/robotronik/CDFR2027-PAMIs-SIM) compiles `path.cpp`, `scan.cpp`, `Pami.cpp`,
   `mastLink/protocol.cpp` and `components/logic` (all but `logicTask.cpp`: no IDF includes in the other files) and plays
   a whole match with them: try the roles and the pathfinding there. Its `Robot::decide` follows `cycle()` there and
   its `brainRunRole` follows `readState`, its `brainPublishObjects` follows the lidar task: keep them in step.
 - Debug: `DEBUG_ENABLE_*` in `main.cpp` turn tasks off. Never commit one set to `false`.
 - Host tests: the files with no IDF includes (`protocol.cpp`, `match.cpp`, `identity.cpp`, `Role.cpp`,
-  `Attacker.cpp`, `Defender.cpp`, `scan.cpp`, `path.cpp`) are built by `tests/`.
+  `Attacker.cpp`, `Defender.cpp`, `scan.cpp`, `path.cpp`, `Pami.cpp`) are built by `tests/`.
 
 ## Code conventions
 

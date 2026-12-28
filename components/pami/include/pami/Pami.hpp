@@ -4,7 +4,6 @@
 
 #include <atomic>
 #include <chrono>
-#include <cmath>
 #include <optional>
 #include <vector>
 
@@ -68,46 +67,6 @@ enum class Team : uint8_t {
 // Older data is treated as absent (ControlBoard unplugged, LIDAR silent, mast Wi-Fi down)
 constexpr std::chrono::milliseconds MAX_AGE{500};
 
-// The robots whose position comes from the mast. The lists it no longer updates are left out
-inline std::vector<Square> robotsFromMast(TableState& table) {
-    std::vector<Square> robots;
-    for (auto* list : {&table.allies.pamis, &table.allies.mainRobots, &table.opponents.mainRobots}) {
-        std::vector<Square> squares;
-        if (list->get(&squares, MAX_AGE)) {
-            robots.insert(robots.end(), squares.begin(), squares.end());
-        }
-    }
-    return robots;
-}
-
-// All the robots but us
-inline std::vector<Square> knownRobots(TableState& table) {
-    std::vector<Square> robots = robotsFromMast(table);
-    std::vector<Square> opponents;
-    if (table.opponents.pamis.get(&opponents, MAX_AGE)) {
-        robots.insert(robots.end(), opponents.begin(), opponents.end());
-    }
-    return robots;
-}
-
-// To attack one. Empty without the mast: ours would be among them
-inline std::vector<Square> opposingPamis(TableState& table) {
-    std::vector<Square> allies;
-    std::vector<Square> pamis;
-    if (!table.allies.pamis.get(&allies, MAX_AGE) || !table.opponents.pamis.get(&pamis, MAX_AGE)) {
-        return {};
-    }
-    // The mast's positions are late: the lidar sees a part of a fast robot out of them
-    static constexpr float LATE_MM = 200;
-    for (const Square& robot : robotsFromMast(table)) {
-        std::erase_if(pamis, [&](const Square& pami) {
-            float distance = std::hypot(pami.center.x - robot.center.x, pami.center.y - robot.center.y);
-            return distance - robot.length / 2 < LATE_MM;
-        });
-    }
-    return pamis;
-}
-
 // State the tasks share. One writer per field; only the logic commands the ControlBoard.
 struct Pami {
         Shared<Pose> pose;            // controlLink, from the last ControlBoard reply
@@ -123,24 +82,11 @@ struct Pami {
         Shared<std::vector<Pose>> path; // pathfinding. Its last point is the goal it was planned for
 };
 
+// The robots whose position comes from the mast. The lists it no longer updates are left out
+std::vector<Square> robotsFromMast(TableState& table);
+// All the robots but us
+std::vector<Square> knownRobots(TableState& table);
+// To attack one. Empty without the mast: ours would be among them
+std::vector<Square> opposingPamis(TableState& table);
 // The PAMI we attack is not an obstacle, but what is beside it is
-inline void dropAttacked(std::vector<Square>& robots, Pami& pami) {
-    std::optional<Point> attacked;
-    if (!pami.attacked.get(&attacked, MAX_AGE) || !attacked) {
-        return;
-    }
-    // Longer than a PAMI's diagonal, it is a main robot that touches it
-    static constexpr float MAX_LENGTH = 250;
-    size_t closest = 0;
-    float closestDistance = PAMI_LENGTH;
-    for (size_t i = 0; i < robots.size(); i++) {
-        float distance = std::hypot(robots[i].center.x - attacked->x, robots[i].center.y - attacked->y);
-        if (robots[i].length < MAX_LENGTH && distance < closestDistance) {
-            closest = i;
-            closestDistance = distance;
-        }
-    }
-    if (closestDistance < PAMI_LENGTH) {
-        robots.erase(robots.begin() + closest);
-    }
-}
+void dropAttacked(std::vector<Square>& robots, Pami& pami);
