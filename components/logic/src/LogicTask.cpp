@@ -19,14 +19,14 @@ static inline bool samePose(const Pose& a, const Pose& b) {
     return a.x == b.x && a.y == b.y && a.theta == b.theta;
 }
 
-// STOP until the pathfinding has a trajectory to goal
+// STOP until the pathfinding has a path to goal
 static Move driveTo(Pami& pami, const Pose& goal) {
     pami.goal.set(goal);
-    Trajectory trajectory;
-    if (!pami.trajectory.get(&trajectory, MAX_AGE) || !samePose(trajectory.goal, goal) || trajectory.points.empty()) {
+    std::vector<Pose> path;
+    if (!pami.path.get(&path, MAX_AGE) || path.empty() || !samePose(path.back(), goal)) {
         return STOP;
     }
-    return {false, trajectory.points.front()};
+    return {false, path.front()};
 }
 
 bool LogicTask::start() {

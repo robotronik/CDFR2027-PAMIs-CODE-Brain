@@ -259,7 +259,7 @@ static std::vector<Pose> computePath(const Grid& grid, const Pose& pose, const P
     return {};
 }
 
-Trajectory planPath(const Pose& pose, const Pose& goal) {
+std::vector<Pose> planPath(const Pose& pose, const Pose& goal) {
     static const Grid grid = createGrid(); // TODO: add the opponents, and update it as objects move
-    return {goal, computePath(grid, pose, goal)};
+    return computePath(grid, pose, goal);
 }

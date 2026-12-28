@@ -18,10 +18,9 @@ static void expectPose(const Pose& pose, const Pose& expected) {
 
 TEST(Path, straightLineIsOnlyTheGoal) {
     Pose goal = {10, 1013, 1.5f};
-    Trajectory trajectory = planPath({10, -990, 0}, goal);
-    expectPose(trajectory.goal, goal);
-    ASSERT_EQ(trajectory.points.size(), 1u);
-    expectPose(trajectory.points[0], goal);
+    std::vector<Pose> path = planPath({10, -990, 0}, goal);
+    ASSERT_EQ(path.size(), 1u);
+    expectPose(path[0], goal);
 }
 
 TEST(Path, emptyTableIsOnlyTheGoalAtAnyAngle) {
@@ -154,15 +153,15 @@ TEST(Path, roundObjectsGrowInEveryDirection) {
 }
 
 TEST(Path, goalInTheSameTile) {
-    Trajectory trajectory = planPath({1, 1, 0}, {15, 15, 1});
-    ASSERT_EQ(trajectory.points.size(), 1u);
-    expectPose(trajectory.points[0], {15, 15, 1});
+    std::vector<Pose> path = planPath({1, 1, 0}, {15, 15, 1});
+    ASSERT_EQ(path.size(), 1u);
+    expectPose(path[0], {15, 15, 1});
 }
 
 TEST(Path, offTableHasNoPath) {
-    EXPECT_TRUE(planPath({0, 0, 0}, {1000, 0, 0}).points.empty());
-    EXPECT_TRUE(planPath({0, 0, 0}, {0, -1501, 0}).points.empty());
-    EXPECT_TRUE(planPath({-1001, 0, 0}, {0, 0, 0}).points.empty());
+    EXPECT_TRUE(planPath({0, 0, 0}, {1000, 0, 0}).empty());
+    EXPECT_TRUE(planPath({0, 0, 0}, {0, -1501, 0}).empty());
+    EXPECT_TRUE(planPath({-1001, 0, 0}, {0, 0, 0}).empty());
 }
 
 // Like the robot: drive to the first point, and plan again every period
@@ -174,9 +173,9 @@ TEST(Path, reachesTheGoalWhileReplanning) {
     float maxTravel = 1.05f * distance(pose, goal);
     float travel = 0;
     for (int i = 0; i < MAX_STEPS && distance(pose, goal) > 0.1f; i++) {
-        Trajectory trajectory = planPath(pose, goal);
-        ASSERT_FALSE(trajectory.points.empty());
-        Pose target = trajectory.points.front();
+        std::vector<Pose> path = planPath(pose, goal);
+        ASSERT_FALSE(path.empty());
+        Pose target = path.front();
         float left = distance(pose, target);
         ASSERT_GT(left, 0);
         float ratio = std::min(1.0f, STEP_MM / left);

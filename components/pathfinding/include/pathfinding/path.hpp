@@ -4,5 +4,5 @@
 
 // No IDF includes: the host tests can build this
 
-// A trajectory from pose to goal, table frame
-Trajectory planPath(const Pose& pose, const Pose& goal);
+// The points to drive through, table frame. The last one is goal; empty if there is no path
+std::vector<Pose> planPath(const Pose& pose, const Pose& goal);

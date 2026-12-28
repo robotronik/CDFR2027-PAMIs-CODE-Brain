@@ -21,7 +21,7 @@ static void pathfindingTask(void* arg) {
         Pose pose;
         // TODO: read the opponents and game objects too, once planPath avoids them
         if (pami.goal.get(&goal) && pami.pose.get(&pose, MAX_AGE)) {
-            pami.trajectory.set(planPath(pose, goal));
+            pami.path.set(planPath(pose, goal));
         }
         xTaskDelayUntil(&lastWake, pdMS_TO_TICKS(PERIOD_MS));
     }

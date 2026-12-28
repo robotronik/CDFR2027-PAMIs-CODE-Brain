@@ -24,11 +24,6 @@ struct Point {
 constexpr float TABLE_HALF_WIDTH = 1000.0f;  // x, mm
 constexpr float TABLE_HALF_LENGTH = 1500.0f; // y, mm
 
-struct Trajectory {
-        Pose goal; // the goal this trajectory answers
-        std::vector<Pose> points;
-};
-
 struct TableState {
         Shared<std::vector<Point>> allies; // mastLink
         struct {
@@ -47,6 +42,6 @@ struct Pami {
         // Set by ControlLink, cleared by the logic: FLAG_RESTARTED lasts one reply, the logic could miss it
         std::atomic<bool> controlRestarted{false};
         TableState table;
-        Shared<Pose> goal;             // logic
-        Shared<Trajectory> trajectory; // pathfinding
+        Shared<Pose> goal;              // logic
+        Shared<std::vector<Pose>> path; // pathfinding. Its last point is the goal it was planned for
 };
