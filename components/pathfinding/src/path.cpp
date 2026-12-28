@@ -35,8 +35,8 @@ using Parents = std::array<std::array<TileIndexes, GRID_COLUMNS>, GRID_LINES>;
 
 struct Box {
         Point center;
-        float halfX;     // along x at theta 0, mm
-        float halfY;    // along y at theta 0, mm
+        float halfX;          // along x at theta 0, mm
+        float halfY;          // along y at theta 0, mm
         float radius = 0.0f; // rounds it: a robot is a box of size 0 with a radius
         float theta = 0.0f;  // rad, counter-clockwise
 };
