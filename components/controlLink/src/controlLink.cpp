@@ -30,6 +30,7 @@ struct Command {
         uint8_t angleDeg;
 };
 
+static Pami* pami;
 static gpio_num_t handshakePin;
 static spi_device_handle_t device = nullptr;
 static SemaphoreHandle_t ready = nullptr; // given when the ControlBoard raises the handshake line
@@ -90,8 +91,7 @@ static bool initHandshake() {
         return false;
     }
     err = gpio_install_isr_service(0);
-    // INVALID_STATE means another module already installed the shared service
-    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+    if (err != ESP_OK) {
         ESP_LOGE(TAG, "gpio_install_isr_service failed: %s", esp_err_to_name(err));
         return false;
     }
@@ -175,7 +175,7 @@ static void encodeCommand(uint8_t* frame, uint8_t seq, const Command& command) {
 }
 
 // Checks the reply in rxFrame and publishes it. seq: the request just sent; first: no earlier request to answer
-static void handleReply(Pami& pami, uint8_t seq, bool first) {
+static void handleReply(uint8_t seq, bool first) {
     static uint8_t lastFlags = 0;
     Reply reply;
     if (!decodeReply(rxFrame, &reply)) {
@@ -194,10 +194,10 @@ static void handleReply(Pami& pami, uint8_t seq, bool first) {
     }
     // Without odometry the ControlBoard sends 0, 0, 0
     if (!(reply.flags & FLAG_ODOMETRY_NOT_READY)) {
-        pami.pose.set({reply.x, reply.y, reply.theta});
+        pami->pose.set({reply.x, reply.y, reply.theta});
     }
     if (reply.flags & FLAG_RESTARTED) {
-        pami.controlRestarted = true;
+        pami->controlRestarted = true;
     }
     if (reply.flags != lastFlags) {
         ESP_LOGW(TAG, "flags:%s%s%s%s",
@@ -225,8 +225,7 @@ static bool transmit() {
     return true;
 }
 
-static void controlLinkTask(void* arg) {
-    Pami& pami = *(Pami*)arg;
+static void controlLinkTask(void*) {
     uint8_t seq = 0;
     bool first = true;
     while (true) {
@@ -241,7 +240,7 @@ static void controlLinkTask(void* arg) {
         waitForControlBoard();
         encodeCommand(txFrame, seq, command);
         if (transmit()) {
-            handleReply(pami, seq, first);
+            handleReply(seq, first);
             first = false;
             seq++;
         }
@@ -288,11 +287,13 @@ OtaResult pushControlImage(const esp_partition_t* image, uint32_t size, uint32_t
     }
     SpiOtaPort port(image);
     OtaResult result = pushImage(port, size, crc);
+    pami->controlRestarted = true; // the push read the only reply with FLAG_RESTARTED
     xSemaphoreGive(bus);
     return result;
 }
 
-bool startControlLink(Pami& pami, const ControlLinkPins& pins) {
+bool startControlLink(Pami& sharedPami, const ControlLinkPins& pins) {
+    pami = &sharedPami;
     handshakePin = pins.handshake;
     if (!initSpi(pins)) {
         return false;
@@ -309,7 +310,7 @@ bool startControlLink(Pami& pami, const ControlLinkPins& pins) {
     if (!initHandshake()) {
         return false;
     }
-    if (xTaskCreatePinnedToCore(controlLinkTask, "controlLink", STACK_BYTES, &pami, PRIORITY, nullptr, CORE) != pdPASS) {
+    if (xTaskCreatePinnedToCore(controlLinkTask, "controlLink", STACK_BYTES, nullptr, PRIORITY, nullptr, CORE) != pdPASS) {
         ESP_LOGE(TAG, "cannot create task");
         return false;
     }

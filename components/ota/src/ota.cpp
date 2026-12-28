@@ -17,6 +17,7 @@
 #include "esp_partition.h"
 #include "esp_rom_crc.h"
 #include "esp_system.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "nvs.h"
@@ -24,7 +25,7 @@
 
 static const char* TAG = "ota";
 
-static constexpr int BEGIN_TRIES = 10;
+static constexpr int BEGIN_TIMEOUT_MS = 10000; // a last try can take 8 s more: 7 to look the name up, 1 to connect
 static constexpr int BEGIN_RETRY_MS = 1000;
 static constexpr int STACK_BYTES = 8192;
 static constexpr int PRIORITY = 1;
@@ -40,10 +41,12 @@ static inline bool sameImage(const esp_app_desc_t& a, const esp_app_desc_t& b) {
 static esp_https_ota_handle_t beginDownload() {
     esp_http_client_config_t http = {};
     http.url = CONFIG_OTA_SERVER_URL "/brain.bin";
+    http.keep_alive_enable = true; // without it, a laptop that falls asleep in mid-download blocks us forever
     http.timeout_ms = 1000; // per connect/read, so a dead server costs ~1 s a try, but a slow transfer is not cut
     esp_https_ota_config_t config = {};
     config.http_config = &http;
-    for (int i = 0; i < BEGIN_TRIES; i++) {
+    int64_t startUs = esp_timer_get_time();
+    while (esp_timer_get_time() - startUs < BEGIN_TIMEOUT_MS * 1000LL) {
         // Without an IP the DNS lookup alone can take several seconds, so wait for the IP instead
         esp_https_ota_handle_t handle = nullptr;
         if (wifiHasIp() && esp_https_ota_begin(&config, &handle) == ESP_OK) {

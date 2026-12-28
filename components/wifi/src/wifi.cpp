@@ -29,11 +29,7 @@ bool wifiStart() {
     if (!succeeded(esp_netif_init(), "esp_netif_init")) {
         return false;
     }
-    esp_err_t err = esp_event_loop_create_default();
-    if (err == ESP_ERR_INVALID_STATE) {
-        err = ESP_OK; // another module already created the default loop
-    }
-    if (!succeeded(err, "esp_event_loop_create_default")) {
+    if (!succeeded(esp_event_loop_create_default(), "esp_event_loop_create_default")) {
         return false;
     }
     esp_netif_create_default_wifi_sta();
@@ -41,7 +37,7 @@ bool wifiStart() {
     if (!succeeded(esp_wifi_init(&init), "esp_wifi_init")) {
         return false;
     }
-    err = esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, onDisconnected, nullptr);
+    esp_err_t err = esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, onDisconnected, nullptr);
     if (!succeeded(err, "esp_event_handler_register")) {
         return false;
     }
