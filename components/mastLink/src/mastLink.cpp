@@ -13,7 +13,7 @@
 static const char* TAG = "mastLink";
 
 static constexpr int PERIOD_MS = 100;
-static constexpr int PRIORITY = 4; // below ControlLink (5), above the OTA (1)
+static constexpr int PRIORITY = 4; // below controlLink (5), above the OTA (1)
 // About 2 KB of messages in the task's frames, plus getaddrinfo and logging
 static constexpr int STACK_BYTES = 6144;
 static constexpr int CORE = 0;

@@ -8,7 +8,7 @@
 #include "logic/match.hpp"
 #include "pami/Pami.hpp"
 
-constexpr int SERVO_COUNT = 4; // ControlLink::setServo takes id < 4
+constexpr int SERVO_COUNT = 4; // sendServo takes id < 4
 
 struct RobotState {
         std::optional<Pose> pose;                   // empty if stale

@@ -7,6 +7,7 @@
 #include <atomic>
 #include <optional>
 
+#include "controlLink/controlLink.hpp"
 #include "esp_app_desc.h"
 #include "esp_http_client.h"
 #include "esp_https_ota.h"
@@ -223,7 +224,7 @@ static void savePushed(uint32_t crc, uint32_t size) {
     }
 }
 
-static OtaResult updateControl(ControlLink& link) {
+static OtaResult updateControl() {
     const esp_partition_t* part =
         esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, "control");
     if (part == nullptr) {
@@ -242,7 +243,7 @@ static OtaResult updateControl(ControlLink& link) {
     if (!downloadControl(part, size, crc)) {
         return OtaResult::Failed;
     }
-    OtaResult result = link.pushImage(part, size, crc);
+    OtaResult result = pushControlImage(part, size, crc);
     if (result != OtaResult::Failed) {
         savePushed(crc, size);
     }
@@ -279,7 +280,7 @@ static bool markImageValid() {
     return true;
 }
 
-static void runOta(ControlLink& link) {
+static void runOta() {
     // Before anything else, so an unreachable server never causes a rollback
     bool validated = markImageValid();
     if (strlen(CONFIG_WIFI_SSID) == 0) {
@@ -293,18 +294,18 @@ static void runOta(ControlLink& link) {
         return;
     }
     OtaResult brain = updateBrain(handle, validated);
-    OtaResult control = updateControl(link);
+    OtaResult control = updateControl();
     report(brain, control);
 }
 
-static void otaTask(void* arg) {
-    runOta(*(ControlLink*)arg);
+static void otaTask(void*) {
+    runOta();
     finished = true;
     vTaskDelete(nullptr);
 }
 
-bool startOta(ControlLink& link) {
-    if (xTaskCreatePinnedToCore(otaTask, "ota", STACK_BYTES, &link, PRIORITY, nullptr, CORE) != pdPASS) {
+bool startOta() {
+    if (xTaskCreatePinnedToCore(otaTask, "ota", STACK_BYTES, nullptr, PRIORITY, nullptr, CORE) != pdPASS) {
         ESP_LOGE(TAG, "cannot create task");
         finished = true; // no OTA must not block the match
         return false;

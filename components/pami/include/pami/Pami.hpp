@@ -110,8 +110,8 @@ inline std::vector<Square> opposingPamis(TableState& table) {
 
 // State the tasks share. One writer per field; only the logic commands the ControlBoard.
 struct Pami {
-        Shared<Pose> pose;            // ControlLink, from the last ControlBoard reply
-        // Set by ControlLink, cleared by the logic: FLAG_RESTARTED lasts one reply, the logic could miss it
+        Shared<Pose> pose;            // controlLink, from the last ControlBoard reply
+        // Set by controlLink, cleared by the logic: FLAG_RESTARTED lasts one reply, the logic could miss it
         std::atomic<bool> controlRestarted{false};
         TableState table;
         Shared<Team> team;                                       // mastLink, written before startTime

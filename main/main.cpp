@@ -5,7 +5,7 @@
 #include "logic/Attacker.hpp"
 #include "logic/Defender.hpp"
 #include "logic/identity.hpp"
-#include "logic/LogicTask.hpp"
+#include "logic/logicTask.hpp"
 #include "mastLink/mastLink.hpp"
 #include "nvs_flash.h"
 #include "ota/ota.hpp"
@@ -41,8 +41,7 @@ extern "C" void app_main(void) {
     }
 
     static Pami pami;
-    static ControlLink controlLink(pami);
-    if (DEBUG_ENABLE_CONTROL_LINK && !controlLink.start(CONTROL_LINK_PINS)) {
+    if (DEBUG_ENABLE_CONTROL_LINK && !startControlLink(pami, CONTROL_LINK_PINS)) {
         ESP_LOGE(TAG, "control link failed to start");
     }
 
@@ -51,7 +50,7 @@ extern "C" void app_main(void) {
         ESP_LOGW(TAG, "Wi-Fi off");
     }
 
-    if (!startOta(controlLink)) {
+    if (!startOta()) {
         ESP_LOGE(TAG, "ota failed to start");
     }
     if (DEBUG_ENABLE_LIDAR && !startLidar(pami, LIDAR_PINS)) {
@@ -78,8 +77,7 @@ extern "C" void app_main(void) {
     static Attacker attacker;
     static Defender defender;
     Role& role = config->role == RoleId::Attacker ? static_cast<Role&>(attacker) : defender;
-    static LogicTask logicTask(pami, controlLink, role, *config);
-    if (DEBUG_ENABLE_LOGIC && !logicTask.start()) {
+    if (DEBUG_ENABLE_LOGIC && !startLogic(pami, role, *config)) {
         ESP_LOGE(TAG, "logic failed to start");
     }
 }

@@ -23,7 +23,7 @@ Host tests use GoogleTest: the installed one, else `tests/cmake/dependencies.cma
 - `main/`: `app_main` and `board.hpp`, the pin map and single source of truth for pins.
 - `components/<name>/`: one IDF component per module, with `include/<name>/` and `src/`.
   Create a component only when its code exists.
-- Tasks: communication on core 0 with the IDF Wi-Fi stack (ControlLink 5 > mastLink 4 > OTA 1), logic and
+- Tasks: communication on core 0 with the IDF Wi-Fi stack (controlLink 5 > mastLink 4 > OTA 1), logic and
   computation on core 1 (logic 10 > lidar 8 > pathfinding 2). Each blocks every cycle (core 1's idle task feeds
   the watchdog). lwIP is pinned to core 0 in `sdkconfig.defaults`.
 - `pami`: `Pami`, the state the tasks share. Each field is a `Shared<T>` (one writer); readers pass `MAX_AGE` to
@@ -53,8 +53,8 @@ Host tests use GoogleTest: the installed one, else `tests/cmake/dependencies.cma
 - `mastLink`: UDP exchange with the vision mast (`protocol.hpp`), which gives the team, the start signal and what it
   sees on the table. Without it the match never starts.
 - The [simulator](https://github.com/robotronik/CDFR2027-PAMIs-SIM) compiles `path.cpp`, `scan.cpp`,
-  `mastLink/protocol.cpp` and `components/logic` (all but `LogicTask.cpp`: no IDF includes in the other files) and plays
-  a whole match with them: try the roles and the pathfinding there. Its `Robot::decide` follows `LogicTask::cycle` and
+  `mastLink/protocol.cpp` and `components/logic` (all but `logicTask.cpp`: no IDF includes in the other files) and plays
+  a whole match with them: try the roles and the pathfinding there. Its `Robot::decide` follows `cycle()` there and
   its `brainRunRole` follows `readState`, its `brainPublishObjects` follows the lidar task: keep them in step.
 - Debug: `DEBUG_ENABLE_*` in `main.cpp` turn tasks off. Never commit one set to `false`.
 - Host tests: the files with no IDF includes (`protocol.cpp`, `match.cpp`, `identity.cpp`, `Role.cpp`,

@@ -6,8 +6,8 @@ These rules apply to new and edited code; don't rewrite old code just for style.
 ## C first, C++ where it helps
 
 - Default: free functions and plain structs for data.
-- Use a class only when something owns state with a lifetime (hardware link,
-  task, peripheral). Avoid inheritance.
+- Use a class only when there are several of it (`Shared`, the roles). Avoid inheritance.
+- A module with a task is `static` functions and variables in its `.cpp`, and a `startLidar()` in its header.
 - Use the standard library: `std::string`, `std::vector`, `std::unique_ptr`.
   No raw `new`/`delete`, no custom templates.
 - No exceptions in robot code: return `bool` and log the error. Catch what
@@ -21,7 +21,6 @@ These rules apply to new and edited code; don't rewrite old code just for style.
 - Functions and variables: camelCase (`moveServoAndWait`).
 - Constants and macros: UPPER_SNAKE (`SERVO_NUM_6`). Use `constexpr` for new constants.
 - Booleans and predicates read as a question (`isSameMove`, `hasSent`). A function that blocks says so (`waitForHandshake`).
-- A class that holds a task ends in `Task` (`LogicTask`).
 - No bare numbers in the logic: name them (`CHUNK_BYTES`, `STACK_BYTES`).
 - Files: named after their class (`Lidar.cpp`) or module (`navigation.cpp`). New headers: `.hpp`.
 - Component folders: camelCase (`controlLink`).
