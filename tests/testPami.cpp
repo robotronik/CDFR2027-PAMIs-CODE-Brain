@@ -42,6 +42,15 @@ TEST(OpposingPamis, NoneWithoutTheMast) {
     EXPECT_TRUE(opposingPamis(table).empty());
 }
 
+TEST(OpposingPamis, NoneOnceTheMastIsLate) {
+    TableState table;
+    table.allies.pamis.set({{{{0, 0}}, PAMI_LENGTH}});
+    std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    table.opponents.pamis.set({{{{400, 0}}, PAMI_LENGTH}});
+    EXPECT_TRUE(opposingPamis(table).empty());
+    EXPECT_EQ(knownRobots(table).size(), 2);
+}
+
 // The mast's position of a fast PAMI is late: the lidar sees its front where the mast says nobody is
 TEST(OpposingPamis, OursAreLeftOut) {
     TableState table;

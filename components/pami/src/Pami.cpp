@@ -23,9 +23,11 @@ std::vector<Square> knownRobots(TableState& table) {
 }
 
 std::vector<Square> opposingPamis(TableState& table) {
+    // Older, ours have driven away from where the mast saw them, and would be taken for opposing ones
+    static constexpr std::chrono::milliseconds MAX_ALLY_AGE{200};
     std::vector<Square> allies;
     std::vector<Square> pamis;
-    if (!table.allies.pamis.get(&allies, MAX_AGE) || !table.opponents.pamis.get(&pamis, MAX_AGE)) {
+    if (!table.allies.pamis.get(&allies, MAX_ALLY_AGE) || !table.opponents.pamis.get(&pamis, MAX_AGE)) {
         return {};
     }
     // The mast is late: the lidar sees a fast robot ahead of where the mast puts it
