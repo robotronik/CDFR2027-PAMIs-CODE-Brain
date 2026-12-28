@@ -109,6 +109,11 @@ static void handleRestart() {
     if (!pami->controlRestarted.exchange(false)) {
         return;
     }
+    // After a power cut its pose is back to 0, 0, 0
+    Pose lastPose;
+    if (pami->hasStarted && pami->pose.get(&lastPose)) {
+        sendPose(lastPose);
+    }
     hasSent = false; // the ControlBoard lost its target and servo angles
     for (std::optional<uint8_t>& servo : servos) {
         servo.reset();

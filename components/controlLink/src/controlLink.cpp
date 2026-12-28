@@ -197,6 +197,7 @@ static void handleReply(uint8_t seq, bool first) {
         pami->pose.set({reply.x, reply.y, reply.theta});
     }
     if (reply.flags & FLAG_RESTARTED) {
+        xQueueReset(commands); // the old moves would fill its inbox, which it doesn't read while the OTOS starts
         pami->controlRestarted = true;
     }
     if (reply.flags != lastFlags) {
