@@ -17,8 +17,8 @@
 static const char* TAG = "logic";
 
 static constexpr int PERIOD_MS = 20;
-// 1 s. At 0.5 s, crossing main robots are hit twice as often in simulation
-static constexpr int PARKED_CYCLES = 1000 / PERIOD_MS;
+// 0.5 s. Longer, the attackers take fewer moats in simulation. Shorter, they pass closer to crossing robots
+static constexpr int PARKED_CYCLES = 500 / PERIOD_MS;
 static constexpr int PRIORITY = 10; // above the LIDAR and the pathfinding
 static constexpr int STACK_BYTES = 4096;
 static constexpr int CORE = 1;

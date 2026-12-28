@@ -49,7 +49,7 @@ Host tests use GoogleTest: the installed one, else `tests/cmake/dependencies.cma
 - `lidar`, `pathfinding`, `mastLink`: publish their `Pami` values; mount offsets are TODO. The lidar drops the points
   on what the mast knows: the rest is opposing PAMIs. The pathfinding grid follows the stones and robots. The emergency
   stop only trusts the lidar, and ignores the stones the mast sees: without lidar data, the PAMI doesn't move. It stops
-  for anything close ahead, and after 1 s takes it for parked: then only what is in its lane counts.
+  for anything close ahead, and after 0.5 s takes it for parked: then only what is in its lane counts.
 - `mastLink`: UDP exchange with the vision mast (`protocol.hpp`), which gives the team, the start signal and what it
   sees on the table. Without it the match never starts.
 - The [simulator](https://github.com/robotronik/CDFR2027-PAMIs-SIM) compiles `path.cpp`, `scan.cpp`, `Pami.cpp`,
