@@ -26,25 +26,17 @@ static constexpr int CORE = 1;
 // mm. The defender's goal moves: a path that ends this close to it is still good
 static constexpr float GOAL_TOLERANCE = 200;
 
-struct Move {
-        bool stop;
-        Pose target;
-};
-
-static constexpr Move STOP = {true, {}};
-
 static Pami* pami;
 static Role* role;
 static const PamiConfig* config;
 
-static bool started = false;
 static std::chrono::steady_clock::time_point startTime;
 static int closeCycles = 0; // up while something is close ahead, down while nothing is
 static bool hasSent = false;
-static Move lastSent = {};
+static std::optional<Pose> lastTarget; // last move sent. Empty: a stop
 static std::optional<uint8_t> servos[SERVO_COUNT]; // last angle sent
 
-static inline bool samePose(const Pose& a, const Pose& b) {
+static inline bool isSamePose(const Pose& a, const Pose& b) {
     return a.x == b.x && a.y == b.y && a.theta == b.theta;
 }
 
@@ -52,19 +44,21 @@ static inline bool isNear(const Pose& a, const Pose& b) {
     return std::hypot(a.x - b.x, a.y - b.y) < GOAL_TOLERANCE;
 }
 
-// STOP until the pathfinding has a path to goal
-static Move driveTo(const Pose& goal) {
+// Empty (stop) until the pathfinding has a path to goal
+static std::optional<Pose> driveTo(const Pose& goal) {
     pami->goal.set(goal);
     std::vector<Pose> path;
     if (!pami->path.get(&path, MAX_AGE) || path.empty() || !isNear(path.back(), goal)) {
-        return STOP;
+        return {};
     }
-    return {false, path.front()};
+    return path.front();
 }
 
+// The match starts once the ControlBoard is at the start pose, in the table frame
 static void updateStart(std::chrono::steady_clock::time_point now) {
     static bool hasRefusedStart = false;
-    if (started) {
+    static bool hasSentPose = false;
+    if (pami->hasStarted) {
         return;
     }
     // A Control push holds the SPI bus, so the match waits for the OTA task
@@ -84,32 +78,26 @@ static void updateStart(std::chrono::steady_clock::time_point now) {
         }
         return;
     }
-    started = true;
-    ESP_LOGI(TAG, "match started %" PRId64 " ms ago", elapsedMs);
-}
-
-// False while the queue is full: no move until the ControlBoard has the table frame
-static bool sendStartPose() {
-    if (pami->hasStarted) {
-        return true;
-    }
     Team team;
     if (!pami->team.get(&team)) {
-        return false;
+        return;
     }
-    Pose pose = teamPose(config->start, team);
-    if (!sendPose(pose)) {
-        return false;
+    Pose start = teamPose(config->start, team);
+    Pose pose;
+    bool isAtStart = pami->pose.get(&pose, MAX_AGE) && isNear(pose, start);
+    // Until the ControlBoard answers with it: a frame can be lost
+    if (!hasSentPose || !isAtStart) {
+        hasSentPose = sendPose(start);
+        return;
     }
-    ESP_LOGI(TAG, "start pose sent, %s team", team == Team::Blue ? "blue" : "yellow");
     pami->hasStarted = true;
-    return true;
+    ESP_LOGI(TAG, "match started %" PRId64 " ms ago, %s team", elapsedMs, team == Team::Blue ? "blue" : "yellow");
 }
 
 static Phase updatePhase(std::chrono::steady_clock::time_point now) {
     static Phase lastPhase = Phase::Waiting;
     int64_t elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - startTime).count();
-    Phase phase = matchPhase(started, elapsedMs);
+    Phase phase = matchPhase(pami->hasStarted, elapsedMs);
     if (phase != lastPhase) {
         ESP_LOGI(TAG, "phase: %s", phaseName(phase));
         lastPhase = phase;
@@ -133,7 +121,6 @@ static RobotState readState() {
     if (pami->pose.get(&pose, MAX_AGE)) {
         state.pose = pose;
     }
-    std::copy(std::begin(servos), std::end(servos), std::begin(state.servos));
 
     Team team = Team::Blue;
     pami->team.get(&team);
@@ -145,8 +132,8 @@ static RobotState readState() {
     return state;
 }
 
-// Empty if the move is safe
-static std::string findDanger(const Move& move, const RobotState& state) {
+// target: empty for a stop. Returns an empty string if it is safe
+static std::string findDanger(const std::optional<Pose>& target, const RobotState& state) {
     if (!state.pose) {
         return "no pose";
     }
@@ -156,7 +143,7 @@ static std::string findDanger(const Move& move, const RobotState& state) {
     }
     dropAttacked(obstacles, *pami);
 
-    bool isBlocked = !move.stop && mustStop(*state.pose, move.target, obstacles, STOP_DISTANCE_MM);
+    bool isBlocked = target && mustStop(*state.pose, *target, obstacles, STOP_DISTANCE_MM);
     if (isBlocked) {
         closeCycles = std::min(closeCycles + 1, PARKED_CYCLES);
     } else {
@@ -164,7 +151,7 @@ static std::string findDanger(const Move& move, const RobotState& state) {
     }
     if (closeCycles == PARKED_CYCLES) {
         // It is parked: the path goes around it
-        isBlocked = isLaneBlocked(*state.pose, move.target, obstacles, STOP_DISTANCE_MM);
+        isBlocked = isLaneBlocked(*state.pose, *target, obstacles, STOP_DISTANCE_MM);
     }
     if (isBlocked) {
         return "obstacle ahead";
@@ -172,32 +159,32 @@ static std::string findDanger(const Move& move, const RobotState& state) {
     return "";
 }
 
-static Move applyEmergencyStop(const Move& move, const RobotState& state) {
+static std::optional<Pose> applyEmergencyStop(const std::optional<Pose>& target, const RobotState& state) {
     static std::string lastDanger;
-    std::string danger = findDanger(move, state);
+    std::string danger = findDanger(target, state);
     if (danger != lastDanger) {
         ESP_LOGW(TAG, "emergency stop: %s", danger.empty() ? "ended" : danger.c_str());
         lastDanger = danger;
     }
-    return danger.empty() ? move : STOP;
+    return danger.empty() ? target : std::nullopt;
 }
 
-static inline bool isSameMove(const Move& a, const Move& b) {
-    if (a.stop || b.stop) {
-        return a.stop == b.stop;
+static inline bool isSameMove(const std::optional<Pose>& a, const std::optional<Pose>& b) {
+    if (!a || !b) {
+        return a.has_value() == b.has_value();
     }
-    return samePose(a.target, b.target);
+    return isSamePose(*a, *b);
 }
 
 // Sends only a changed move. A command the queue dropped is not recorded, so it is sent again next cycle.
-static void sendMove(const Move& move) {
-    if (hasSent && isSameMove(move, lastSent)) {
+static void sendMove(const std::optional<Pose>& target) {
+    if (hasSent && isSameMove(target, lastTarget)) {
         return;
     }
-    bool isMoveQueued = move.stop ? sendStop() : sendTargetPose(move.target);
+    bool isMoveQueued = target ? sendTargetPose(*target) : sendStop();
     if (isMoveQueued) {
         hasSent = true;
-        lastSent = move;
+        lastTarget = target;
     }
 }
 
@@ -212,20 +199,17 @@ static void sendServos(const Goal& goal) {
 static void cycle() {
     std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
     updateStart(now);
-    if (started && !sendStartPose()) {
-        return;
-    }
     Phase phase = updatePhase(now);
     handleRestart();
 
     RobotState state = readState();
     Goal goal = role->run(phase, state);
     pami->attacked.set(goal.attacked);
-    Move move = STOP;
-    if (goal.pose) {
-        move = goal.isDirect ? Move{false, *goal.pose} : driveTo(*goal.pose);
+    std::optional<Pose> target = goal.pose;
+    if (goal.pose && !goal.isDirect) {
+        target = driveTo(*goal.pose);
     }
-    sendMove(applyEmergencyStop(move, state));
+    sendMove(applyEmergencyStop(target, state));
     sendServos(goal);
 }
 

@@ -25,8 +25,8 @@ constexpr float STOP_DISTANCE_MM = 300;
 // On each side of the move: our 70 mm radius and 30 mm of lidar error
 constexpr float LANE_HALF_WIDTH_MM = 100;
 
-// elapsedMs: time since the start signal, ignored while !started
-Phase matchPhase(bool started, int64_t elapsedMs);
+// elapsedMs: time since the start signal, ignored while !hasStarted
+Phase matchPhase(bool hasStarted, int64_t elapsedMs);
 
 const char* phaseName(Phase phase);
 

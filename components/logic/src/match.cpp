@@ -3,8 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
-Phase matchPhase(bool started, int64_t elapsedMs) {
-    if (!started) {
+Phase matchPhase(bool hasStarted, int64_t elapsedMs) {
+    if (!hasStarted) {
         return Phase::Waiting;
     }
     if (elapsedMs < ATTACK_START_MS) {

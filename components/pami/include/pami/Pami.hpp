@@ -75,7 +75,7 @@ struct Pami {
         TableState table;
         Shared<Team> team;                                       // mastLink, written before startTime
         Shared<std::chrono::steady_clock::time_point> startTime; // mastLink, when the start cord was pulled
-        // Set by the logic when it sends the start pose: pose is in the table frame about 2 SPI exchanges later
+        // Set by the logic once pose is the start pose, in the table frame
         std::atomic<bool> hasStarted{false};
         Shared<Pose> goal;              // logic
         Shared<std::optional<Point>> attacked; // logic: the PAMI the defender attacks

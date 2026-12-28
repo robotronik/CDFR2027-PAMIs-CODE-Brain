@@ -11,8 +11,7 @@
 constexpr int SERVO_COUNT = 4; // sendServo takes id < 4
 
 struct RobotState {
-        std::optional<Pose> pose;                   // empty if stale
-        std::optional<uint8_t> servos[SERVO_COUNT]; // last angle sent
+        std::optional<Pose> pose; // empty if stale
         // From PAMI_CONFIGS, for our team
         Pose start;
         Pose post;
