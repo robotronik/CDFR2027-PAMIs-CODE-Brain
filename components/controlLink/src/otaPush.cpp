@@ -22,14 +22,14 @@ enum class SendResult {
 
 const char* otaResultName(OtaResult result) {
     switch (result) {
-    case OtaResult::Same:
-        return "same";
-    case OtaResult::Updated:
-        return "updated";
-    case OtaResult::RolledBack:
-        return "rolled-back";
-    default:
-        return "failed";
+        case OtaResult::Same:
+            return "same";
+        case OtaResult::Updated:
+            return "updated";
+        case OtaResult::RolledBack:
+            return "rolled-back";
+        default:
+            return "failed";
     }
 }
 

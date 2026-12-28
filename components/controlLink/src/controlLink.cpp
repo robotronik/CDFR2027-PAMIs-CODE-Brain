@@ -157,21 +157,21 @@ static void waitForControlBoard() {
 
 static void encodeCommand(uint8_t* frame, uint8_t seq, const Command& command) {
     switch (command.opcode) {
-    case Opcode::Stop:
-        encodeStop(frame, seq);
-        break;
-    case Opcode::TargetPose:
-        encodeTargetPose(frame, seq, command.pose.x, command.pose.y, command.pose.theta);
-        break;
-    case Opcode::SetPose:
-        encodeSetPose(frame, seq, command.pose.x, command.pose.y, command.pose.theta);
-        break;
-    case Opcode::SetServo:
-        encodeSetServo(frame, seq, command.servoId, command.angleDeg);
-        break;
-    default:
-        encodeNop(frame, seq);
-        break;
+        case Opcode::Stop:
+            encodeStop(frame, seq);
+            break;
+        case Opcode::TargetPose:
+            encodeTargetPose(frame, seq, command.pose.x, command.pose.y, command.pose.theta);
+            break;
+        case Opcode::SetPose:
+            encodeSetPose(frame, seq, command.pose.x, command.pose.y, command.pose.theta);
+            break;
+        case Opcode::SetServo:
+            encodeSetServo(frame, seq, command.servoId, command.angleDeg);
+            break;
+        default:
+            encodeNop(frame, seq);
+            break;
     }
 }
 

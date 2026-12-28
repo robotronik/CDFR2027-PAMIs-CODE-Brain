@@ -143,16 +143,16 @@ struct SimControl : OtaPort {
                 return Status::UnknownOpcode;
             }
             switch (static_cast<Opcode>(frame[1])) {
-            case Opcode::OtaBegin:
-                return handleBegin(u32At(frame, 3));
-            case Opcode::OtaData:
-                return handleData(u32At(frame, 3), &frame[7]);
-            case Opcode::OtaEnd:
-                return handleEnd(u32At(frame, 3));
-            case Opcode::OtaConfirm:
-                return handleConfirm(u32At(frame, 3), u32At(frame, 7));
-            default:
-                return Status::UnknownOpcode;
+                case Opcode::OtaBegin:
+                    return handleBegin(u32At(frame, 3));
+                case Opcode::OtaData:
+                    return handleData(u32At(frame, 3), &frame[7]);
+                case Opcode::OtaEnd:
+                    return handleEnd(u32At(frame, 3));
+                case Opcode::OtaConfirm:
+                    return handleConfirm(u32At(frame, 3), u32At(frame, 7));
+                default:
+                    return Status::UnknownOpcode;
             }
         }
 
