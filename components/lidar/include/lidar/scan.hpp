@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "pami/Pami.hpp"
@@ -26,10 +27,5 @@ bool decodeNode(const ResponseDataNode& node, LidarPoint& point);
 // A lidar point in the table frame. pose: the robot's when the point was read.
 Point toTable(const LidarPoint& point, const Pose& pose);
 
-struct ScanPoint {
-        Point table;
-        float distance; // mm from the lidar: globs split on range jumps
-};
-
-// Mean point of each glob of consecutive on-table points
-std::vector<Point> findObjects(const std::vector<ScanPoint>& points);
+// Mean point of each object. points: one rotation, in the order they were read, table frame
+std::vector<Point> findObjects(std::span<const Point> points);

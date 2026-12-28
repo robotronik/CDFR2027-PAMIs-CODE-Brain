@@ -1,5 +1,6 @@
 #include "lidar/lidarTask.hpp"
 
+#include <array>
 #include <vector>
 
 #include "esp_log.h"
@@ -14,6 +15,8 @@ static constexpr int CORE = 1;
 
 // TODO: estimate, measure on the robot. Closer points are the PAMI itself, and would make mustStop block every move
 static constexpr float MIN_DISTANCE_MM = 60.0f;
+// The C1 measures 5000 points/s and turns at 8 Hz at the slowest: 625, plus a margin
+static constexpr size_t MAX_ROTATION_POINTS = 700;
 
 static inline void logObjects(const std::vector<Point>& objects) {
     ESP_LOGD(TAG, "%u objects", (unsigned)objects.size());
@@ -24,7 +27,8 @@ static inline void logObjects(const std::vector<Point>& objects) {
 
 static void lidarTask(void* arg) {
     Pami& pami = *(Pami*)arg;
-    std::vector<ScanPoint> rotation;
+    static std::array<Point, MAX_ROTATION_POINTS> rotation; // static: too big for the stack
+    size_t count = 0;
     bool rotationValid = false;
     while (true) {
         LidarPoint point;
@@ -32,14 +36,12 @@ static void lidarTask(void* arg) {
             continue;
         }
         if (point.newScan) {
-            if (rotationValid) {
-                if (!rotation.empty()) {
-                    std::vector<Point> objects = findObjects(rotation);
-                    pami.table.opponents.fromLidar.set(objects);
-                    logObjects(objects);
-                }
+            if (rotationValid && count > 0) {
+                std::vector<Point> objects = findObjects({rotation.data(), count});
+                pami.table.opponents.fromLidar.set(objects);
+                logObjects(objects);
             }
-            rotation.clear();
+            count = 0;
             rotationValid = true;
         }
         if (point.distance <= MIN_DISTANCE_MM) {
@@ -50,7 +52,10 @@ static void lidarTask(void* arg) {
             rotationValid = false;
             continue;
         }
-        rotation.push_back({toTable(point, pose), point.distance});
+        if (count < MAX_ROTATION_POINTS) { // full only if the start of a rotation was lost
+            rotation[count] = toTable(point, pose);
+            count++;
+        }
     }
 }
 

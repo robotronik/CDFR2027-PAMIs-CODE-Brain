@@ -6,8 +6,8 @@
 static constexpr float MOUNT_ANGLE = 0.0f;
 static constexpr float MOUNT_X = 0.0f;
 static constexpr float MOUNT_Y = 0.0f;
-// TODO: threshold where a new glob begins
-static constexpr float GLOB_POINT_DISTANCE = 50.0f;
+// TODO: check on the robot. Largest distance (mm) between two consecutive points of one object
+static constexpr float GLOB_POINT_DISTANCE = 100.0f;
 static constexpr size_t MIN_GLOB_POINTS = 3; // fewer is noise
 static constexpr float TABLE_MARGIN = 150.0f;
 
@@ -39,44 +39,51 @@ Point toTable(const LidarPoint& point, const Pose& pose) {
 }
 
 // glob is not empty
-static Point calculateMeanPointFromGlob(const std::vector<ScanPoint>& glob) {
+static Point calculateMeanPointFromGlob(const std::vector<Point>& glob) {
     Point meanPoint = {0.0f, 0.0f};
-    for (const ScanPoint& point : glob) {
-        meanPoint.x += point.table.x;
-        meanPoint.y += point.table.y;
+    for (const Point& point : glob) {
+        meanPoint.x += point.x;
+        meanPoint.y += point.y;
     }
     meanPoint.x /= glob.size();
     meanPoint.y /= glob.size();
     return meanPoint;
 }
 
-// Under MIN_GLOB_POINTS the glob is noise: dropped
-static inline void finishGlob(std::vector<ScanPoint>& glob, std::vector<Point>& objects) {
-    if (glob.size() >= MIN_GLOB_POINTS) {
-        objects.push_back(calculateMeanPointFromGlob(glob));
-    }
-    glob.clear();
+static inline bool isNewGlob(const Point& last, const Point& point) {
+    return !isOnTable(point) || std::hypot(point.x - last.x, point.y - last.y) > GLOB_POINT_DISTANCE;
 }
 
-std::vector<Point> findObjects(const std::vector<ScanPoint>& points) {
+std::vector<Point> findObjects(std::span<const Point> points) {
     std::vector<Point> objects;
-    std::vector<ScanPoint> currentGlob;
-    if (points.size() == 0) {
+    if (points.empty()) {
         return objects;
     }
-    ScanPoint lastPoint = points[0];
-    for (const ScanPoint& point : points) {
-        bool onTable = isOnTable(point.table);
-        bool newGlob = !onTable || fabsf(point.distance - lastPoint.distance) > GLOB_POINT_DISTANCE;
-        if (newGlob) {
-            finishGlob(currentGlob, objects);
+    // Find the first point that begins a new glob: the rotation itself can begin in the middle of an object
+    size_t start = 0;
+    for (size_t i = 1; i < points.size(); i++) {
+        if (isNewGlob(points[i - 1], points[i])) {
+            start = i;
+            break;
         }
-        if (onTable) {
+    }
+
+    std::vector<Point> currentGlob;
+    Point lastPoint = points[start];
+    // Start at that point and go around the whole rotation, plus one step to close the last glob
+    for (size_t i = 0; i <= points.size(); i++) {
+        const Point& point = points[(start + i) % points.size()];
+        bool isOver = i == points.size();
+        if (isOver || isNewGlob(lastPoint, point)) {
+            if (currentGlob.size() >= MIN_GLOB_POINTS) {
+                objects.push_back(calculateMeanPointFromGlob(currentGlob));
+            }
+            currentGlob.clear();
+        }
+        if (isOnTable(point)) {
             currentGlob.push_back(point);
         }
         lastPoint = point;
     }
-    // the last glob has no point after it to close it
-    finishGlob(currentGlob, objects);
     return objects;
 }
