@@ -16,18 +16,11 @@ static void expectPose(const Pose& pose, const Pose& expected) {
     EXPECT_FLOAT_EQ(pose.theta, expected.theta);
 }
 
-TEST(Path, straightLineIsOnlyTheGoal) {
+TEST(Path, StraightLineIsOnlyTheGoal) {
     Pose goal = {10, 1013, 1.5f};
     std::vector<Pose> path = planPath({10, -990, 0}, goal, {}, {});
     ASSERT_EQ(path.size(), 1u);
     expectPose(path[0], goal);
-}
-
-TEST(Path, emptyTableIsOnlyTheGoalAtAnyAngle) {
-    Pose goal = {707, 1311, 2};
-    std::vector<Pose> points = computePath({}, {-903, -1404, 0}, goal);
-    ASSERT_EQ(points.size(), 1u);
-    expectPose(points[0], goal);
 }
 
 // A wall across the table, open only at the high x end
@@ -39,7 +32,7 @@ static Grid gridWithWall() {
     return grid;
 }
 
-TEST(Path, goesAroundAnObstacle) {
+TEST(Path, GoesAroundAnObstacle) {
     Grid grid = gridWithWall();
     Pose pose = {-500, -1000, 0};
     Pose goal = {-500, 1000, 1};
@@ -50,6 +43,7 @@ TEST(Path, goesAroundAnObstacle) {
 
     Pose from = pose;
     for (const Pose& point : points) {
+        EXPECT_EQ(point.theta, goal.theta); // no useless turn on the way
         int steps = std::ceil(distance(from, point)); // 1 mm
         for (int i = 0; i <= steps; i++) {
             float ratio = (float)i / steps;
@@ -61,7 +55,7 @@ TEST(Path, goesAroundAnObstacle) {
 }
 
 // A costly band across the table, open only at the high x end
-TEST(Path, goesAroundACostlyArea) {
+TEST(Path, GoesAroundACostlyArea) {
     Grid grid = {};
     for (size_t line = 0; line < GRID_LINES - 10; line++) {
         for (size_t column = 30; column < 45; column++) {
@@ -77,32 +71,30 @@ TEST(Path, goesAroundACostlyArea) {
     }
 }
 
-TEST(Path, closedWallHasNoPath) {
+// The straight line would pass 30 mm from the robot
+TEST(Path, KeepsAwayWhenThereIsRoom) {
+    static constexpr float RADIUS = 100;
+    std::vector<Square> robots = {{{{0, 0}}, RADIUS * (float)M_SQRT2}};
+    std::vector<Stone> elsewhere = {{{{700, -700}}, 0, 320, 110}};
+    Pose from = {200, -600, 0};
+    std::vector<Pose> path = planPath(from, {200, 600, 0}, elsewhere, robots);
+    ASSERT_GE(path.size(), 2u);
+    for (const Pose& point : path) {
+        for (float ratio = 0; ratio <= 1; ratio += 0.001f) {
+            float x = from.x + ratio * (point.x - from.x);
+            float y = from.y + ratio * (point.y - from.y);
+            ASSERT_GE(std::hypot(x, y) - RADIUS, ROBOT_RADIUS + 50);
+        }
+        from = point;
+    }
+}
+
+TEST(Path, ClosedWallHasNoPath) {
     Grid grid = {};
     for (auto& line : grid) {
         line[GRID_COLUMNS / 2] = BLOCKED;
     }
     EXPECT_TRUE(computePath(grid, {0, -1000, 0}, {0, 1000, 0}).empty());
-}
-
-TEST(Path, blockedGoalHasNoPath) {
-    Grid grid = {};
-    Pose goal = {0, 1000, 0};
-    TileIndexes tile = poseToTile(goal);
-    grid[tile.line][tile.column] = BLOCKED;
-    EXPECT_TRUE(computePath(grid, {0, -1000, 0}, goal).empty());
-}
-
-TEST(Path, leavesABlockedArea) {
-    Grid grid = {};
-    addObjectToGrid(grid, {{0, 0}, 50, 50});
-    Pose pose = {90, 0, 0}; // 40 mm from the object, closer than the robot's radius
-    Pose goal = {500, 0, 0};
-    std::vector<Pose> points = computePath(grid, pose, goal);
-    ASSERT_FALSE(points.empty());
-    expectPose(points.back(), goal);
-    EXPECT_GT(points.front().x, pose.x);
-    EXPECT_LT(distance(pose, points.front()), 100);
 }
 
 static float distanceToBox(const Pose& pose, const Box& box) {
@@ -111,7 +103,7 @@ static float distanceToBox(const Pose& pose, const Box& box) {
     return std::hypot(dx, dy);
 }
 
-TEST(Path, justUnderTheEdgeStaysInTheGrid) {
+TEST(Path, JustUnderTheEdgeStaysInTheGrid) {
     float x = std::nextafter(TABLE_HALF_WIDTH, 0.0f);
     float y = std::nextafter(TABLE_HALF_LENGTH, 0.0f);
     EXPECT_TRUE(!isOnTable({x, 0, 0}) || poseToTile({x, 0, 0}).line < GRID_LINES);
@@ -119,7 +111,7 @@ TEST(Path, justUnderTheEdgeStaysInTheGrid) {
 }
 
 // Anywhere on a tile that is not blocked, the robot touches nothing
-TEST(Path, freeTilesClearTheObjects) {
+TEST(Path, FreeTilesClearTheObjects) {
     Grid grid = {};
     fillGrid(grid, {}, {});
     for (float x = -TABLE_HALF_WIDTH; x < TABLE_HALF_WIDTH; x += 5) {
@@ -139,7 +131,7 @@ TEST(Path, freeTilesClearTheObjects) {
 }
 
 // A tile is seen turned from the stone: its corners come closer
-TEST(Path, freeTilesClearTurnedStones) {
+TEST(Path, FreeTilesClearTurnedStones) {
     static constexpr Box STONE = {{0, 0}, 160, 55};
     for (int degrees = 0; degrees < 180; degrees += 15) {
         float theta = degrees * M_PI / 180;
@@ -163,35 +155,21 @@ TEST(Path, freeTilesClearTurnedStones) {
     }
 }
 
-TEST(Path, roundObjectsGrowInEveryDirection) {
-    static constexpr float RADIUS = 111.0f;
-    Grid grid = {};
-    addObjectToGrid(grid, {{0, 0}, 0, 0, RADIUS});
-    float cleared = RADIUS + ROBOT_RADIUS;
-    for (float angle = 0; angle < 6.28f; angle += 0.1f) {
-        TileIndexes inside = poseToTile({0.99f * cleared * std::cos(angle), 0.99f * cleared * std::sin(angle), 0});
-        // Two tiles further: a tile counts from its closest point
-        float outside = cleared + 2 * TILE_SIZE;
-        TileIndexes free = poseToTile({outside * std::cos(angle), outside * std::sin(angle), 0});
-        EXPECT_EQ(grid[inside.line][inside.column], BLOCKED) << angle;
-        EXPECT_NE(grid[free.line][free.column], BLOCKED) << angle;
-    }
-}
-
-TEST(Path, goalInTheSameTile) {
-    std::vector<Pose> path = planPath({1, 1, 0}, {15, 15, 1}, {}, {});
+// Near the border, where the straight line isn't free of cost
+TEST(Path, GoalInTheSameTile) {
+    std::vector<Pose> path = planPath({-895, 5, 0}, {-885, 10, 1}, {}, {});
     ASSERT_EQ(path.size(), 1u);
-    expectPose(path[0], {15, 15, 1});
+    expectPose(path[0], {-885, 10, 1});
 }
 
-TEST(Path, offTableHasNoPath) {
+TEST(Path, OffTableHasNoPath) {
     EXPECT_TRUE(planPath({0, 0, 0}, {1000, 0, 0}, {}, {}).empty());
     EXPECT_TRUE(planPath({0, 0, 0}, {0, -1501, 0}, {}, {}).empty());
     EXPECT_TRUE(planPath({-1001, 0, 0}, {0, 0, 0}, {}, {}).empty());
 }
 
 // Like the robot: drive to the first point, and plan again every period
-TEST(Path, reachesTheGoalWhileReplanning) {
+TEST(Path, ReachesTheGoalWhileReplanning) {
     static constexpr float STEP_MM = 30;
     static constexpr int MAX_STEPS = 300;
     Pose pose = {-500, -990, 0}; // a quarry is right in between

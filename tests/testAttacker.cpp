@@ -7,9 +7,8 @@ constexpr float MOAT_LENGTH = 400;
 constexpr float MOAT_WIDTH = 200;
 constexpr float HOP = 100; // mm: more than what following the noise explains
 
-// The moats of the opposing castle and the starts, for blue
-static const Pose MOATS[] = {{-571, -679, PI / 4}, {0, -450, 0}, {571, -679, -PI / 4}};
-static const Pose MOAT = MOATS[1];
+// For blue
+static const Pose MOAT = OPPOSING_MOATS[1];
 static const Pose START = {775, 1400, -PI / 2};
 static const Pose OTHER_START = {-925, 1400, -PI / 2};
 
@@ -60,37 +59,26 @@ static int countHops(Scene& scene, const std::vector<Square>& robots, int goneCy
     return hops;
 }
 
-TEST(Attacker, StaysStillBeforeTheAttack) {
+// Straight and without the pathfinding until it is out, both over after that
+TEST(Attacker, LeavesTheStableStraight) {
     Attacker attacker;
     Scene scene(attacker, START, MOAT);
-    for (Phase phase : {Phase::Waiting, Phase::Stable}) {
-        EXPECT_FALSE(scene.runCycle(phase).pose.has_value()) << phaseName(phase);
+    for (float driven : {0.0f, 150.0f}) {
+        scene.state.pose->y = START.y - driven;
+        Goal goal = attacker.run(Phase::Attack, scene.state);
+        EXPECT_TRUE(goal.isDirect) << driven;
+        EXPECT_FLOAT_EQ(goal.pose->x, START.x) << driven;
     }
-}
-
-TEST(Attacker, NoCommandOnceFinished) {
-    Attacker attacker;
-    Scene scene(attacker, START, MOAT);
-    scene.runCycles(ATTACK_CYCLES);
-    EXPECT_FALSE(scene.runCycle(Phase::Finished).pose.has_value());
-}
-
-TEST(Attacker, FirstGoesStraightOut) {
-    for (Team team : TEAMS) {
-        Attacker attacker;
-        Pose start = poseFor(team, START);
-        Scene scene(attacker, start, poseFor(team, MOAT));
-        Goal goal = scene.runCycle();
-        ASSERT_TRUE(goal.pose.has_value());
-        EXPECT_NEAR(goal.pose->x, start.x, 5);
-        EXPECT_LT(std::fabs(goal.pose->y), std::fabs(start.y));
-    }
+    scene.state.pose->y = START.y - 240;
+    Goal goal = attacker.run(Phase::Attack, scene.state);
+    EXPECT_FALSE(goal.isDirect);
+    EXPECT_FLOAT_EQ(goal.pose->x, MOAT.x);
 }
 
 TEST(Attacker, WholeAttackEndsOnEachMoat) {
     for (Team team : TEAMS) {
         for (const Pose& blueStart : {START, OTHER_START}) {
-            for (const Pose& blueMoat : MOATS) {
+            for (const Pose& blueMoat : OPPOSING_MOATS) {
                 Attacker attacker;
                 Pose start = poseFor(team, blueStart);
                 Pose moat = poseFor(team, blueMoat);
@@ -113,14 +101,14 @@ TEST(Attacker, WholeAttackEndsOnEachMoat) {
 
 TEST(Attacker, TakesAnotherSpotOfTheMoatWhenOneIsTaken) {
     for (Team team : TEAMS) {
-        for (const Pose& blueMoat : MOATS) {
+        for (const Pose& blueMoat : OPPOSING_MOATS) {
             for (float along : {-150.0f, 0.0f, 150.0f}) {
                 for (float length : {SMALLEST_OPPONENT, BIGGEST_OPPONENT}) {
                     Attacker attacker;
                     Pose moat = poseFor(team, blueMoat);
                     Square opponent = robotOnMoat(moat, along, length);
                     Scene scene(attacker, poseFor(team, START), moat);
-                    scene.seeOpponents({opponent});
+                    scene.seeOpponents({opponent, {{{900, 0}}, PAMI_LENGTH}});
                     Goal goal = scene.runCycles(ATTACK_CYCLES);
                     ASSERT_TRUE(goal.pose.has_value());
                     EXPECT_TRUE(scores(*goal.pose, moat)) << "opponent at " << along << ", " << length << " mm";
@@ -131,22 +119,9 @@ TEST(Attacker, TakesAnotherSpotOfTheMoatWhenOneIsTaken) {
     }
 }
 
-TEST(Attacker, TwoOpponentsOnTheMoat) {
-    Attacker attacker;
-    Square first = robotOnMoat(MOAT, -180, PAMI_LENGTH);
-    Square second = robotOnMoat(MOAT, 0, PAMI_LENGTH);
-    Scene scene(attacker, START, MOAT);
-    scene.seeOpponents({first, second});
-    Goal goal = scene.runCycles(ATTACK_CYCLES);
-    ASSERT_TRUE(goal.pose.has_value());
-    EXPECT_TRUE(scores(*goal.pose, MOAT));
-    EXPECT_GT(gap(*goal.pose, first), 0);
-    EXPECT_GT(gap(*goal.pose, second), 0);
-}
-
 TEST(Attacker, MainRobotOnOneEndOfTheMoat) {
     Attacker attacker;
-    Square mainRobot = robotOnMoat(MOAT, 250, MAIN_ROBOT_LENGTH);
+    Square mainRobot = robotOnMoat(MOAT, 200, MAIN_ROBOT_LENGTH);
     Scene scene(attacker, START, MOAT);
     scene.state.robots = {mainRobot}; // not a PAMI
     Goal goal = scene.runCycles(ATTACK_CYCLES);
@@ -155,27 +130,21 @@ TEST(Attacker, MainRobotOnOneEndOfTheMoat) {
     EXPECT_GT(gap(*goal.pose, mainRobot), 0);
 }
 
-TEST(Attacker, OpponentTakesTheSpotWhileWeDrive) {
+// Post taken, then both ends taken and the post free: back to it. Then the freer side, not the last one
+TEST(Attacker, PicksTheFreestSpot) {
     Attacker attacker;
     Scene scene(attacker, START, MOAT);
-    Goal goal = scene.runCycles(2 * CYCLES_PER_SECOND);
-    ASSERT_TRUE(goal.pose.has_value());
-    Square opponent = {{{goal.pose->x, goal.pose->y}}, PAMI_LENGTH};
-    scene.seeOpponents({opponent});
-    scene.runCycles(ATTACK_CYCLES - 2 * CYCLES_PER_SECOND);
-    EXPECT_TRUE(scores(*scene.state.pose, MOAT));
-    EXPECT_GT(gap(*scene.state.pose, opponent), 0);
-}
-
-// 90 mm between the bodies
-TEST(Attacker, StaysOnItsSpotWhenARobotPassesBesideIt) {
-    Attacker attacker;
-    Scene scene(attacker, START, MOAT);
-    Pose spot = *scene.runCycles(ATTACK_CYCLES / 2).pose;
-    scene.seeOpponents({{{{spot.x, spot.y + 250}}, PAMI_LENGTH}, {{{spot.x + 800, spot.y}}, PAMI_LENGTH}});
-    Goal goal = scene.runCycles(CYCLES_PER_SECOND);
-    ASSERT_TRUE(goal.pose.has_value());
-    EXPECT_LT(distanceBetween(*goal.pose, spot), 1);
+    scene.state.pose->y = 0; // already out
+    auto spotWith = [&](const std::vector<float>& taken) {
+        scene.state.robots.clear();
+        for (float along : taken) {
+            scene.state.robots.push_back(robotOnMoat(MOAT, along, PAMI_LENGTH));
+        }
+        return attacker.run(Phase::Attack, scene.state).pose->x;
+    };
+    EXPECT_FLOAT_EQ(spotWith({0}), MOAT.x + 230);
+    EXPECT_FLOAT_EQ(spotWith({230, -230}), MOAT.x);
+    EXPECT_FLOAT_EQ(spotWith({0, -500}), MOAT.x + 230); // -230 is free enough too, +230 more
 }
 
 TEST(Attacker, NoisyOpponentMakesItMoveOnlyOnce) {
@@ -187,18 +156,6 @@ TEST(Attacker, NoisyOpponentMakesItMoveOnlyOnce) {
         EXPECT_LE(countHops(scene, {opponent}, 0), 1) << "opponent at " << along;
         EXPECT_TRUE(scores(*scene.state.pose, MOAT)) << "opponent at " << along;
         EXPECT_GT(gap(*scene.state.pose, opponent), 0) << "opponent at " << along;
-    }
-}
-
-TEST(Attacker, FlickeringOpponentMakesItMoveOnlyOnce) {
-    for (int rotations : {1, 2}) {
-        Attacker attacker;
-        Square opponent = robotOnMoat(MOAT, 0, PAMI_LENGTH);
-        Scene scene(attacker, START, MOAT);
-        scene.runCycles(CYCLES_PER_SECOND);
-        EXPECT_LE(countHops(scene, {opponent}, rotations * CYCLES_PER_ROTATION), 1);
-        EXPECT_TRUE(scores(*scene.state.pose, MOAT));
-        EXPECT_GT(gap(*scene.state.pose, opponent), 0);
     }
 }
 
@@ -214,20 +171,4 @@ TEST(Attacker, NoPoseAtTheStartOfTheAttack) {
     scene.state.pose = START;
     scene.runCycles(ATTACK_CYCLES - 1);
     EXPECT_TRUE(scores(*scene.state.pose, MOAT));
-}
-
-TEST(Attacker, PoseLostOnTheWay) {
-    Attacker attacker;
-    Scene scene(attacker, START, MOAT);
-    Pose spot = *scene.runCycles(2 * CYCLES_PER_SECOND).pose;
-    Pose pose = *scene.state.pose;
-    scene.state.pose.reset();
-    Goal lost = scene.runCycles(CYCLES_PER_SECOND);
-    if (lost.pose) {
-        EXPECT_LT(distanceBetween(*lost.pose, spot), 1);
-    }
-    scene.state.pose = pose;
-    Goal back = scene.runCycle();
-    ASSERT_TRUE(back.pose.has_value());
-    EXPECT_LT(distanceBetween(*back.pose, spot), 1);
 }

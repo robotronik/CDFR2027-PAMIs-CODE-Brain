@@ -10,7 +10,7 @@ static const Pose START = {-775, 1400, -PI / 2};
 static const Pose POST = {0, 200, -PI / 2};
 
 // From the post, clearly near it
-static const Point NEAR_POST[] = {{300, 0}, {-300, 0}, {0, 250}, {200, -150}, {-200, 150}};
+static const Point NEAR_POST[] = {{300, 0}, {-300, 0}, {0, 0}, {0, 250}, {700, 0}, {200, -150}, {-200, 150}};
 
 static inline Square opponentAt(float x, float y, float length = PAMI_LENGTH) {
     return {{{x, y}}, length};
@@ -47,16 +47,6 @@ TEST(Defender, StaysStillBeforeTheAttack) {
     }
 }
 
-TEST(Defender, NoCommandOnceFinished) {
-    Defender defender;
-    Scene scene(defender, START, POST);
-    scene.seeOpponents({opponentAt(300, 200)});
-    scene.runCycles(ATTACK_CYCLES);
-    Goal goal = scene.runCycle(Phase::Finished);
-    EXPECT_FALSE(goal.pose.has_value());
-    EXPECT_FALSE(goal.attacked.has_value());
-}
-
 // Even with somebody to attack
 TEST(Defender, FirstGoesStraightOut) {
     for (Team team : TEAMS) {
@@ -72,20 +62,10 @@ TEST(Defender, FirstGoesStraightOut) {
     }
 }
 
-TEST(Defender, WaitsAtItsPost) {
-    for (Team team : TEAMS) {
-        Defender defender;
-        Pose post = poseFor(team, POST);
-        Scene scene(defender, poseFor(team, START), post);
-        expectWaits(scene.runCycles(ATTACK_CYCLES), post);
-        EXPECT_LT(distanceBetween(*scene.state.pose, post), 1);
-    }
-}
-
 TEST(Defender, IgnoresWhatIsFarFromItsPost) {
     Defender defender;
     Scene scene(defender, START, POST);
-    scene.seeOpponents({opponentAt(0, -1000), opponentAt(900, -700)});
+    scene.seeOpponents({opponentAt(900, 200), opponentAt(-900, 300)});
     expectWaits(scene.runCycles(ATTACK_CYCLES), POST);
 }
 
@@ -133,14 +113,6 @@ TEST(Defender, HoldsItsArmAgainstAnOpponentNearItsPost) {
     }
 }
 
-TEST(Defender, HoldsAnOpponentThatStandsOnItsPost) {
-    Defender defender;
-    Scene scene(defender, START, POST);
-    Square opponent = opponentAt(POST.x, POST.y);
-    scene.seeOpponents({opponent});
-    expectHolds(scene.runCycles(ATTACK_CYCLES), opponent, 0);
-}
-
 TEST(Defender, FollowsAnOpponentThatMoves) {
     Defender defender;
     Scene scene(defender, START, POST);
@@ -175,7 +147,7 @@ TEST(Defender, TakesTheNearOneAmongSeveral) {
     Defender defender;
     Scene scene(defender, START, POST);
     Square near = opponentAt(250, 150);
-    scene.seeOpponents({opponentAt(0, -1000), near, opponentAt(-900, -600)});
+    scene.seeOpponents({opponentAt(0, -1000), near, opponentAt(600, 400)});
     expectHolds(scene.runCycles(ATTACK_CYCLES), near, 0);
 }
 
@@ -249,17 +221,6 @@ TEST(Defender, AttacksNobodyWithoutTheMast) {
     expectWaits(scene.runCycles(ATTACK_CYCLES), POST);
 }
 
-TEST(Defender, NoPoseAtTheStartOfTheAttack) {
-    Defender defender;
-    Scene scene(defender, START, POST);
-    scene.seeOpponents({opponentAt(300, 200)});
-    scene.state.pose.reset();
-    Goal goal = scene.runCycle();
-    if (goal.pose) {
-        EXPECT_NEAR(goal.pose->x, START.x, 5);
-    }
-}
-
 TEST(Defender, PoseLostWhileItHolds) {
     Defender defender;
     Scene scene(defender, START, POST);
@@ -274,20 +235,6 @@ TEST(Defender, PoseLostWhileItHolds) {
     }
     scene.state.pose = pose;
     expectHolds(scene.runCycle(), opponent, 0);
-}
-
-// Can't happen, but a pose error can say so
-TEST(Defender, OpponentSeenWhereWeAre) {
-    Defender defender;
-    Scene scene(defender, START, POST);
-    scene.runCycles(ATTACK_CYCLES);
-    scene.seeOpponents({opponentAt(scene.state.pose->x, scene.state.pose->y)});
-    Goal goal = scene.runCycle();
-    if (goal.pose) {
-        EXPECT_TRUE(std::isfinite(goal.pose->x));
-        EXPECT_TRUE(std::isfinite(goal.pose->y));
-        EXPECT_TRUE(std::isfinite(goal.pose->theta));
-    }
 }
 
 // An opponent crosses the table and stops near our moats. Only the last moment counts

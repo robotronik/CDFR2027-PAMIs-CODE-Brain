@@ -27,6 +27,9 @@ constexpr Team TEAMS[] = {Team::Blue, Team::Yellow};
 // Two PAMIs in a 300 mm stable: 10 mm between them, 5 mm to the borders
 constexpr float NEIGHBOUR_OFFSET = 150;
 
+// The moats of the opposing castle, for blue
+static const Pose OPPOSING_MOATS[] = {{-571, -679, PI / 4}, {0, -450, 0}, {571, -679, -PI / 4}};
+
 // Scenes are written for blue
 inline Pose poseFor(Team team, const Pose& blue) {
     return team == Team::Blue ? blue : Pose{blue.x, -blue.y, -blue.theta};

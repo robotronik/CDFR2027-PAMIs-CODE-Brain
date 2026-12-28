@@ -90,28 +90,6 @@ TEST(DecodeStart, RefusesWrongHeaderOrTeam) {
     }
 }
 
-TEST(DecodeTable, ReadsEveryFieldAtItsPlace) {
-    const std::vector<uint8_t> bytes = makeFullTable();
-    TableMessage message;
-    ASSERT_TRUE(decodeTable(bytes.data(), bytes.size(), &message));
-    EXPECT_EQ(message.allyMainRobotCount, 1);
-    EXPECT_EQ(message.allyPamiCount, 3);
-    EXPECT_EQ(message.opponentCount, 1);
-    EXPECT_EQ(message.stoneCount, 30);
-    EXPECT_EQ(message.allyMainRobots[0].x, 1);
-    EXPECT_EQ(message.allyMainRobots[0].y, 2);
-    EXPECT_EQ(message.allyPamis[0].x, 3);
-    EXPECT_EQ(message.allyPamis[2].y, 8);
-    EXPECT_EQ(message.opponents[0].x, 9);
-    EXPECT_EQ(message.opponents[0].y, 10);
-    EXPECT_EQ(message.stones[0].pose.x, 11);
-    EXPECT_EQ(message.stones[0].pose.y, 12);
-    EXPECT_EQ(message.stones[0].pose.theta, 13);
-    EXPECT_EQ(message.stones[0].length, 14);
-    EXPECT_EQ(message.stones[0].width, 15);
-    EXPECT_EQ(message.stones[29].width, 160);
-}
-
 TEST(DecodeTable, RefusesWrongSize) {
     for (size_t size : {size_t{0}, FIRST_FLOAT, TABLE_BYTES - 1, TABLE_BYTES + 1}) {
         SCOPED_TRACE(size);

@@ -2,50 +2,43 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstring>
 
-static inline uint32_t u32At(const uint8_t* frame, int index) {
-    uint32_t value;
-    memcpy(&value, &frame[index], 4);
-    return value;
+using Frame = std::array<uint8_t, FRAME_LEN>;
+
+// These bytes are checked against the ControlBoard's decoder (brain_comm/protocol.rs)
+TEST(Encode, EveryRequestIsTheBytesTheControlReads) {
+    const uint8_t eight[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+    Frame f;
+    encodeNop(f.data(), 1);
+    EXPECT_EQ(f, (Frame{0xA5, 0x00, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x38}));
+    encodeStop(f.data(), 2);
+    EXPECT_EQ(f, (Frame{0xA5, 0x01, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x66}));
+    encodeTargetPose(f.data(), 3, 1000, -500, 1.5f);
+    EXPECT_EQ(f, (Frame{0xA5, 0x02, 3, 0, 0, 0x7A, 0x44, 0, 0, 0xFA, 0xC3, 0, 0, 0xC0, 0x3F, 0xC6}));
+    encodeSetPose(f.data(), 4, 1000, -500, 1.5f);
+    EXPECT_EQ(f, (Frame{0xA5, 0x08, 4, 0, 0, 0x7A, 0x44, 0, 0, 0xFA, 0xC3, 0, 0, 0xC0, 0x3F, 0xD3}));
+    encodeSetServo(f.data(), 5, 2, 135);
+    EXPECT_EQ(f, (Frame{0xA5, 0x03, 5, 2, 135, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x04}));
+    encodeOtaBegin(f.data(), 1, 140000);
+    EXPECT_EQ(f, (Frame{0xA5, 0x04, 1, 0xE0, 0x22, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x5C}));
+    encodeOtaData(f.data(), 1, 0x00012340, eight);
+    EXPECT_EQ(f, (Frame{0xA5, 0x05, 1, 0x40, 0x23, 0x01, 0, 1, 2, 3, 4, 5, 6, 7, 8, 0xFB}));
+    encodeOtaEnd(f.data(), 0xE0, 0xCBF43926);
+    EXPECT_EQ(f, (Frame{0xA5, 0x06, 0xE0, 0x26, 0x39, 0xF4, 0xCB, 0, 0, 0, 0, 0, 0, 0, 0, 0x11}));
+    encodeOtaConfirm(f.data(), 0xC0, 0xCBF43926, 140000);
+    EXPECT_EQ(f, (Frame{0xA5, 0x07, 0xC0, 0x26, 0x39, 0xF4, 0xCB, 0xE0, 0x22, 0x02, 0, 0, 0, 0, 0, 0x4D}));
 }
 
-static inline float floatAt(const uint8_t* frame, int index) {
-    float value;
-    memcpy(&value, &frame[index], 4);
-    return value;
-}
+// Made by the ControlBoard's encode_reply: BadArgument with all three flags
+const Frame POSE_REPLY = {0xA5, 0xE4, 7, 0, 0, 0xF1, 0x42, 0, 0, 0xF2, 0xC1, 0, 0, 0xC0, 0x3F, 0};
+// Made by encode_ota_reply
+const Frame OTA_REPLY = {0xA5, 0x20, 9, 0x40, 0x23, 0x01, 0, 0xE0, 0x22, 0x02, 0, 0, 0, 0, 0, 0xB2};
 
-static inline void sealFrame(uint8_t* frame) {
-    frame[FRAME_LEN - 1] = crc8(frame, FRAME_LEN - 1);
-}
-
-static inline bool hasValidCrc(const uint8_t* frame) {
-    return frame[FRAME_LEN - 1] == crc8(frame, FRAME_LEN - 1);
-}
-
-static void startReply(uint8_t* frame, uint8_t flag, uint8_t seq) {
-    memset(frame, 0, FRAME_LEN);
-    frame[0] = MAGIC;
-    frame[1] = static_cast<uint8_t>(Status::Ack) | flag;
-    frame[2] = seq;
-}
-
-// A pose reply as the Control sends it
-static void makePoseReply(uint8_t* frame, float x, float y, float theta) {
-    startReply(frame, FLAG_BATTERY_LOW, 7);
-    memcpy(&frame[3], &x, 4);
-    memcpy(&frame[7], &y, 4);
-    memcpy(&frame[11], &theta, 4);
-    sealFrame(frame);
-}
-
-// An OTA reply as the Control sends it during a push
-static void makeOtaReply(uint8_t* frame, uint32_t position, uint32_t size) {
-    startReply(frame, FLAG_RESTARTED, 9);
-    memcpy(&frame[3], &position, 4);
-    memcpy(&frame[7], &size, 4);
-    sealFrame(frame);
+static Frame sealed(Frame f) {
+    f[FRAME_LEN - 1] = crc8(f.data(), FRAME_LEN - 1);
+    return f;
 }
 
 TEST(Crc8, MatchesSmbusCheckValue) {
@@ -54,12 +47,11 @@ TEST(Crc8, MatchesSmbusCheckValue) {
 }
 
 TEST(DecodeReply, ReadsStatusFlagsSeqAndPose) {
-    uint8_t frame[FRAME_LEN];
-    makePoseReply(frame, 120.5f, -30.25f, 1.5f);
+    const Frame f = sealed(POSE_REPLY);
     Reply reply;
-    ASSERT_TRUE(decodeReply(frame, &reply));
-    EXPECT_EQ(reply.status, Status::Ack);
-    EXPECT_EQ(reply.flags, FLAG_BATTERY_LOW);
+    ASSERT_TRUE(decodeReply(f.data(), &reply));
+    EXPECT_EQ(reply.status, Status::BadArgument);
+    EXPECT_EQ(reply.flags, FLAG_RESTARTED | FLAG_ODOMETRY_NOT_READY | FLAG_BATTERY_LOW);
     EXPECT_EQ(reply.seq, 7);
     EXPECT_EQ(reply.x, 120.5f);
     EXPECT_EQ(reply.y, -30.25f);
@@ -67,85 +59,35 @@ TEST(DecodeReply, ReadsStatusFlagsSeqAndPose) {
 }
 
 TEST(DecodeReply, RejectsBadCrc) {
-    uint8_t frame[FRAME_LEN];
-    makePoseReply(frame, 120.5f, -30.25f, 1.5f);
-    frame[5] ^= 0x01;
+    Frame f = sealed(POSE_REPLY);
+    f[5] ^= 0x01;
     Reply reply;
-    EXPECT_FALSE(decodeReply(frame, &reply));
+    EXPECT_FALSE(decodeReply(f.data(), &reply));
 }
 
-TEST(EncodeSetPose, WritesOpcodeAndPose) {
-    uint8_t frame[FRAME_LEN];
-    encodeSetPose(frame, 3, -1500.0f, 1000.0f, -1.5f);
-    EXPECT_EQ(frame[0], MAGIC);
-    EXPECT_EQ(frame[1], static_cast<uint8_t>(Opcode::SetPose));
-    EXPECT_EQ(frame[2], 3);
-    EXPECT_EQ(floatAt(frame, 3), -1500.0f);
-    EXPECT_EQ(floatAt(frame, 7), 1000.0f);
-    EXPECT_EQ(floatAt(frame, 11), -1.5f);
-    EXPECT_TRUE(hasValidCrc(frame));
-}
-
-TEST(EncodeOta, Begin) {
-    uint8_t frame[FRAME_LEN];
-    encodeOtaBegin(frame, 1, 140000);
-    EXPECT_EQ(frame[1], static_cast<uint8_t>(Opcode::OtaBegin));
-    EXPECT_EQ(frame[2], 1);
-    EXPECT_EQ(u32At(frame, 3), 140000u);
-    EXPECT_TRUE(hasValidCrc(frame));
-}
-
-TEST(EncodeOta, Data) {
-    const uint8_t eight[8] = {1, 2, 3, 4, 5, 6, 7, 8};
-    uint8_t frame[FRAME_LEN];
-    encodeOtaData(frame, SEQ_OTA_DATA, 16, eight);
-    EXPECT_EQ(frame[1], static_cast<uint8_t>(Opcode::OtaData));
-    EXPECT_EQ(u32At(frame, 3), 16u);
-    EXPECT_EQ(memcmp(&frame[7], eight, 8), 0);
-    EXPECT_TRUE(hasValidCrc(frame));
-}
-
-TEST(EncodeOta, End) {
-    uint8_t frame[FRAME_LEN];
-    encodeOtaEnd(frame, SEQ_OTA_END, 7);
-    EXPECT_EQ(frame[1], static_cast<uint8_t>(Opcode::OtaEnd));
-    EXPECT_EQ(frame[2], 0xE0);
-    EXPECT_EQ(u32At(frame, 3), 7u);
-    EXPECT_TRUE(hasValidCrc(frame));
-}
-
-TEST(EncodeOta, Confirm) {
-    uint8_t frame[FRAME_LEN];
-    encodeOtaConfirm(frame, SEQ_OTA_CONFIRM, 7, 64);
-    EXPECT_EQ(frame[1], static_cast<uint8_t>(Opcode::OtaConfirm));
-    EXPECT_EQ(frame[2], 0xC0);
-    EXPECT_EQ(u32At(frame, 3), 7u);
-    EXPECT_EQ(u32At(frame, 7), 64u);
-    EXPECT_TRUE(hasValidCrc(frame));
+// An unplugged Control: the CRC of zeros is zero, only the magic rejects it
+TEST(DecodeReply, RejectsAllZeros) {
+    const Frame f = {};
+    Reply reply;
+    EXPECT_FALSE(decodeReply(f.data(), &reply));
 }
 
 TEST(DecodeOtaReply, ReadsPositionAndSize) {
-    uint8_t frame[FRAME_LEN];
-    makeOtaReply(frame, 136, 140000);
     OtaReply ota;
-    ASSERT_TRUE(decodeOtaReply(frame, &ota));
-    EXPECT_EQ(ota.position, 136u);
+    ASSERT_TRUE(decodeOtaReply(OTA_REPLY.data(), &ota));
+    EXPECT_EQ(ota.position, 0x00012340u);
     EXPECT_EQ(ota.size, 140000u);
 }
 
 TEST(DecodeOtaReply, RejectsAPoseReply) {
-    uint8_t frame[FRAME_LEN];
-    makeOtaReply(frame, 136, 140000);
-    frame[12] = 1; // OTA replies keep bytes 11..14 at zero
-    sealFrame(frame);
+    const Frame f = sealed(POSE_REPLY);
     OtaReply ota;
-    EXPECT_FALSE(decodeOtaReply(frame, &ota));
+    EXPECT_FALSE(decodeOtaReply(f.data(), &ota));
 }
 
 TEST(DecodeOtaReply, RejectsBadCrc) {
-    uint8_t frame[FRAME_LEN];
-    makeOtaReply(frame, 136, 140000);
-    frame[5] ^= 0x01;
+    Frame f = OTA_REPLY;
+    f[5] ^= 0x01;
     OtaReply ota;
-    EXPECT_FALSE(decodeOtaReply(frame, &ota));
+    EXPECT_FALSE(decodeOtaReply(f.data(), &ota));
 }

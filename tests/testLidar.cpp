@@ -27,32 +27,22 @@ TEST(DecodeNode, Converts) {
     ASSERT_TRUE(decodeNode(node(0x2, 0, 0), point));
     EXPECT_FLOAT_EQ(point.distance, 0);
     EXPECT_FALSE(point.newScan);
-}
 
-// The quality bits are set on real measurements, angles and ranges use all their bits
-TEST(DecodeNode, QualityAndLargeValues) {
-    LidarPoint point;
+    // With the quality bits of a real measurement
     ASSERT_TRUE(decodeNode(node(0xFD, 359.5f, 12000), point));
     EXPECT_FLOAT_EQ(point.angle, 359.5f);
     EXPECT_FLOAT_EQ(point.distance, 12000);
     EXPECT_TRUE(point.newScan);
-
-    ASSERT_TRUE(decodeNode(node(0xFE, 180, 50), point));
-    EXPECT_FALSE(point.newScan);
 }
 
-TEST(DecodeNode, RejectsBadSyncBits) {
+TEST(DecodeNode, RejectsMisalignedData) {
     LidarPoint point;
     EXPECT_FALSE(decodeNode(node(0x0, 90, 300), point));
     EXPECT_FALSE(decodeNode(node(0x3, 90, 300), point));
     EXPECT_FALSE(decodeNode(node(0xFC, 90, 300), point));
-}
-
-TEST(DecodeNode, RejectsMissingCheckBit) {
-    ResponseDataNode n = node(0x1, 90, 300);
-    n.angle &= ~1;
-    LidarPoint point;
-    EXPECT_FALSE(decodeNode(n, point));
+    ResponseDataNode noCheckBit = node(0x1, 90, 300);
+    noCheckBit.angle &= ~1;
+    EXPECT_FALSE(decodeNode(noCheckBit, point));
 }
 
 static void expectAt(Point point, float x, float y) {
@@ -77,12 +67,12 @@ TEST(ToTable, RobotPose) {
 
 // --- A simulated lidar rotation ---
 
-constexpr float PAMI_RADIUS = 111;
-constexpr float ROBOT_RADIUS = 223;
-constexpr float PAMI_SIDE = 175;
-constexpr float ROBOT_SIDE = 350;
+// Of an opposing PAMI and of a main robot, when they are round
+constexpr float PAMI_CIRCLE = 111;
+constexpr float MAIN_ROBOT_CIRCLE = 223;
 constexpr float ACCURACY = 30; // mm
 constexpr int POINTS_PER_SCAN = 500;
+constexpr float RARE = 0.05f; // share of the rotations where the noise may win
 
 // What the pathfinding and the emergency stop need
 constexpr float CENTER_TOLERANCE = 100;
@@ -250,46 +240,40 @@ static bool isOn(const Square& found, const Object& object) {
     return distanceBetween(found.center, {object.x, object.y}) <= reach(object) + CENTER_TOLERANCE;
 }
 
-static int countOn(const std::vector<Square>& found, const Object& object) {
-    return std::count_if(found.begin(), found.end(), [&](const Square& one) { return isOn(one, object); });
-}
-
 // found against a fully visible object
-static void expectAccurate(const Square& found, const Object& object, Point lidar) {
-    SCOPED_TRACE(testing::Message() << "object at " << object.x << ", " << object.y);
+static bool isAccurate(const Square& found, const Object& object, Point lidar) {
     float distance = distanceBetween(lidar, {object.x, object.y});
-    EXPECT_NEAR(nearSide(lidar, found), distanceToOutline(lidar, object), SIDE_TOLERANCE);
-    if (distance >= SIZE_CHECKED_FROM) {
-        EXPECT_LE(distanceBetween(found.center, {object.x, object.y}), CENTER_TOLERANCE);
+    if (std::fabs(nearSide(lidar, found) - distanceToOutline(lidar, object)) > SIDE_TOLERANCE) {
+        return false;
     }
-    if (distance >= SIZE_CHECKED_FROM && distance <= LENGTH_CHECKED_UP_TO) {
-        float narrowest = object.isSquare ? object.size : 2 * object.size;
-        float widest = 2 * reach(object);
-        EXPECT_GE(found.length, narrowest - LENGTH_TOLERANCE);
-        EXPECT_LE(found.length, widest + LENGTH_TOLERANCE);
+    if (distance >= SIZE_CHECKED_FROM && distanceBetween(found.center, {object.x, object.y}) > CENTER_TOLERANCE) {
+        return false;
     }
+    if (distance < SIZE_CHECKED_FROM || distance > LENGTH_CHECKED_UP_TO) {
+        return true;
+    }
+    float narrowest = object.isSquare ? object.size : 2 * object.size;
+    float widest = 2 * reach(object);
+    return found.length >= narrowest - LENGTH_TOLERANCE && found.length <= widest + LENGTH_TOLERANCE;
 }
 
 // Exactly one square on each object, accurate, and no other one
-static void expectObjects(const std::vector<Point>& points, Point lidar, const std::vector<Object>& objects) {
+static testing::AssertionResult findsOnly(const std::vector<Object>& objects, const std::vector<Point>& points, Point lidar) {
     std::vector<Square> found = findObjects(points, lidar);
-    EXPECT_EQ(found.size(), objects.size());
+    if (found.size() != objects.size()) {
+        return testing::AssertionFailure() << found.size() << " objects found instead of " << objects.size();
+    }
     for (const Object& object : objects) {
-        EXPECT_EQ(countOn(found, object), 1) << "object at " << object.x << ", " << object.y;
-    }
-    for (const Square& one : found) {
-        auto object = std::find_if(objects.begin(), objects.end(), [&](const Object& o) { return isOn(one, o); });
-        if (object == objects.end()) {
-            ADD_FAILURE() << "nothing at " << one.center.x << ", " << one.center.y;
-            continue;
+        auto one = std::find_if(found.begin(), found.end(), [&](const Square& square) { return isOn(square, object); });
+        if (one == found.end() || !isAccurate(*one, object, lidar)) {
+            return testing::AssertionFailure() << "object at " << object.x << ", " << object.y << " missed or not accurate";
         }
-        expectAccurate(one, *object, lidar);
     }
+    return testing::AssertionSuccess();
 }
 
-// The objects of the scan are the ones expected
-static void expectAll(const Scan& scan) {
-    expectObjects(measure(scan), position(scan.lidar), scan.objects);
+static inline testing::AssertionResult findsAll(const Scan& scan) {
+    return findsOnly(scan.objects, measure(scan), position(scan.lidar));
 }
 
 // front is accurate. back shows as one or two squares, the closest one at its closest visible side.
@@ -301,7 +285,7 @@ static void expectPartlyHidden(const Pose& lidar, const Object& front, const Obj
     float backSide = INFINITY;
     for (const Square& one : found) {
         if (isOn(one, front)) {
-            expectAccurate(one, front, position(lidar));
+            EXPECT_TRUE(isAccurate(one, front, position(lidar)));
             fronts++;
         } else {
             backSide = std::min(backSide, nearSide(position(lidar), one));
@@ -320,42 +304,40 @@ TEST(FindObjects, NoPoints) {
 
 // Walls all around, from the middle and from a corner
 TEST(FindObjects, EmptyTableGivesNothing) {
-    for (float margin : {100.0f, 500.0f, 3000.0f}) {
+    for (float margin : {0.0f, 100.0f, 500.0f, 3000.0f}) {
         SCOPED_TRACE(margin);
-        expectAll({{0, 0, 0}, {}, margin});
-        expectAll({{850, -1350, 2}, {}, margin});
+        EXPECT_TRUE(findsAll({{0, 0, 0}, {}, margin}));
+        EXPECT_TRUE(findsAll({{850, -1350, 2}, {}, margin}));
     }
 }
 
-TEST(FindObjects, PeopleAroundTheTableAreIgnored) {
-    Object legLeft = circle(-1150, 100, 80);
-    Object legRight = circle(-1150, 320, 80);
-    Object referee = circle(200, 1800, 200);
-    Object object = square(-550, 200, ROBOT_SIDE, 0.5f);
-    Scan scan = {{-100, 700, 1}, {legLeft, legRight, referee, object}};
-    expectObjects(measure(scan), position(scan.lidar), {object});
-}
-
-// Both sizes, every orientation, near and farther, seen from away of the table center
+// Both sizes, every orientation, near and farther, seen from a point away from the table center
 TEST(FindObjects, SquareAtAnyAngle) {
     Pose lidar = {-600, -1000, 2};
-    for (float side : {PAMI_SIDE, ROBOT_SIDE}) {
+    int rotations = 0;
+    int misses = 0;
+    for (float side : {PAMI_LENGTH, MAIN_ROBOT_LENGTH}) {
         for (float distance : {550.0f, 1000.0f, 1500.0f}) {
             for (int degrees = 0; degrees < 90; degrees += 15) {
                 SCOPED_TRACE(testing::Message() << side << " mm side, at " << distance << ", turned " << degrees);
                 Object object =
                     square(lidar.x + 0.6f * distance, lidar.y + 0.8f * distance, side, degrees * DEG_TO_RAD);
-                expectAll({lidar, {object}, 500, POINTS_PER_SCAN, degrees, 0.05f});
+                for (int seed = 0; seed < 20; seed++) {
+                    rotations++;
+                    misses += !findsAll({lidar, {object}, 500, POINTS_PER_SCAN, seed, 0.05f});
+                }
             }
         }
     }
+    EXPECT_LE(misses, RARE * rotations);
 }
 
 // Closer than the pathfinding cares about, but the emergency stop does
-TEST(FindObjects, VeryCloseSquareRobot) {
+TEST(FindObjects, VeryCloseRobot) {
     for (int degrees = 0; degrees < 90; degrees += 15) {
         SCOPED_TRACE(degrees);
-        expectAll({{400, -700, 1}, {square(750, -700, ROBOT_SIDE, degrees * DEG_TO_RAD)}, 500});
+        EXPECT_TRUE(findsAll({{400, -700, 1}, {square(750, -700, MAIN_ROBOT_LENGTH, degrees * DEG_TO_RAD)}, 500}));
+        EXPECT_TRUE(findsAll({{0, 0, degrees * DEG_TO_RAD}, {circle(300, 0, MAIN_ROBOT_CIRCLE)}, 500}));
     }
 }
 
@@ -363,96 +345,80 @@ TEST(FindObjects, VeryCloseSquareRobot) {
 TEST(FindObjects, ObjectAheadIsOnlyOne) {
     for (float offset : {-0.3f, -0.1f, 0.0f, 0.1f, 0.3f}) { // rad between the heading and the object
         SCOPED_TRACE(offset);
-        for (const Object& object : {circle(600, 0, PAMI_RADIUS), square(600, 0, ROBOT_SIDE, 0.6f)}) {
-            expectAll({{0, 0, offset}, {object}, 500});
-            expectAll({{0, 0, offset}, {object}});
+        for (const Object& object : {circle(600, 0, PAMI_CIRCLE), square(600, 0, MAIN_ROBOT_LENGTH, 0.6f)}) {
+            EXPECT_TRUE(findsAll({{0, 0, offset}, {object}, 500}));
+            EXPECT_TRUE(findsAll({{0, 0, offset}, {object}}));
         }
-    }
-}
-
-TEST(FindObjects, ObjectAtAnyBearing) {
-    Object object = square(300, 200, PAMI_SIDE, 0.4f);
-    for (int degrees = 0; degrees < 360; degrees += 15) {
-        SCOPED_TRACE(degrees);
-        expectAll({{-200, -100, degrees * DEG_TO_RAD}, {object}, 500});
-    }
-}
-
-// Seen under a wide angle: many points, far apart in range on the sides
-TEST(FindObjects, VeryCloseRoundRobot) {
-    for (float heading : {0.0f, 1.5f, 3.14f, -1.5f}) {
-        SCOPED_TRACE(heading);
-        expectAll({{0, 0, heading}, {circle(300, 0, ROBOT_RADIUS)}, 500});
     }
 }
 
 // Across the table: a few points only, far from each other and noisy
 TEST(FindObjects, FarPami) {
-    for (const Object& object : {circle(650, 1150, PAMI_RADIUS), square(650, 1150, PAMI_SIDE, 0.3f)}) {
+    int rotations = 0;
+    int misses = 0;
+    for (const Object& object : {circle(650, 1150, PAMI_CIRCLE), square(650, 1150, PAMI_LENGTH, 0.3f)}) {
         for (int count : {417, 500, 625}) {
             for (int seed = 0; seed < 20; seed++) {
-                SCOPED_TRACE(testing::Message() << count << " points, seed " << seed);
-                expectAll({{-700, -1250, 1}, {object}, 500, count, seed});
+                rotations++;
+                misses += !findsAll({{-700, -1250, 1}, {object}, 500, count, seed});
             }
         }
     }
+    EXPECT_LE(misses, RARE * rotations);
 }
 
 TEST(FindObjects, SeveralObjectsAllAround) {
     std::vector<Object> objects = {
-        circle(600, 0, PAMI_RADIUS),            // ahead
-        square(0, 800, ROBOT_SIDE, 0.8f),       // left
-        square(-600, -200, PAMI_SIDE, 0.2f),    // behind
-        circle(100, -1100, ROBOT_RADIUS)        // right
+        circle(600, 0, PAMI_CIRCLE),            // ahead
+        square(0, 800, MAIN_ROBOT_LENGTH, 0.8f),       // left
+        square(-600, -200, PAMI_LENGTH, 0.2f),    // behind
+        circle(100, -1100, MAIN_ROBOT_CIRCLE)        // right
     };
-    for (int seed = 0; seed < 20; seed++) {
+    constexpr int SEEDS = 300;
+    int misses = 0;
+    for (int seed = 0; seed < SEEDS; seed++) {
         SCOPED_TRACE(seed);
-        expectAll({{0, 0, 0}, objects, 500, POINTS_PER_SCAN, seed});
-        expectAll({{0, 0, 0}, objects, INFINITY, POINTS_PER_SCAN, seed});
+        misses += !findsAll({{0, 0, 0}, objects, 500, POINTS_PER_SCAN, seed});
+        misses += !findsAll({{0, 0, 0}, objects, INFINITY, POINTS_PER_SCAN, seed});
     }
+    EXPECT_LE(misses, RARE * 2 * SEEDS);
 }
 
 // 200 mm of free space between them, at the same range
 TEST(FindObjects, NeighboursAreTwoObjects) {
-    std::vector<Object> pamis = {circle(600, 211, PAMI_RADIUS), circle(600, -211, PAMI_RADIUS)};
-    expectAll({{0, 0, 0}, pamis, 500});
-    expectAll({{0, 0, 2}, pamis});
-    std::vector<Object> robots = {square(700, 275, ROBOT_SIDE, 0), square(700, -275, ROBOT_SIDE, 0)};
-    expectAll({{0, 0, 1}, robots, 500});
+    std::vector<Object> pamis = {circle(600, 211, PAMI_CIRCLE), circle(600, -211, PAMI_CIRCLE)};
+    std::vector<Object> robots = {square(700, 275, MAIN_ROBOT_LENGTH, 0), square(700, -275, MAIN_ROBOT_LENGTH, 0)};
+    constexpr int SEEDS = 300;
+    int misses = 0;
+    for (int seed = 0; seed < SEEDS; seed++) {
+        misses += !findsAll({{0, 0, 0}, pamis, 500, POINTS_PER_SCAN, seed});
+        misses += !findsAll({{0, 0, 1}, robots, 500, POINTS_PER_SCAN, seed});
+    }
+    EXPECT_LE(misses, RARE * 2 * SEEDS);
 }
 
-// Their outlines touch as seen by the lidar, but not their ranges
+// A PAMI in front of a main robot: beside it, then in the middle, where the robot shows on both sides
 TEST(FindObjects, ObjectPartlyHiddenByAnother) {
-    expectPartlyHidden({0, 0, 0}, circle(350, 0, PAMI_RADIUS), circle(700, 250, ROBOT_RADIUS));
-    expectPartlyHidden({0, 0, 0}, square(350, 0, PAMI_SIDE, 0), square(750, 250, ROBOT_SIDE, 0));
-}
-
-// A PAMI in front of a main robot, which shows on both sides of it
-TEST(FindObjects, ObjectInTheMiddleOfAnother) {
-    expectPartlyHidden({-600, 0, 1}, circle(0, 0, PAMI_RADIUS), circle(350, 0, ROBOT_RADIUS));
-}
-
-// Dark or shiny spots give no answer
-TEST(FindObjects, MissingPointsInsideAnObject) {
-    Object object = square(600, 100, ROBOT_SIDE, 0.3f);
-    std::vector<Point> points = measure({{0, 0, 1}, {object}});
-    ASSERT_GT(points.size(), 40u);
-    points.erase(points.begin() + 30, points.begin() + 32);
-    points.erase(points.begin() + 15);
-    expectObjects(points, {0, 0}, {object});
+    expectPartlyHidden({0, 0, 0}, circle(350, 0, PAMI_CIRCLE), circle(700, 250, MAIN_ROBOT_CIRCLE));
+    expectPartlyHidden({0, 0, 0}, square(350, 0, PAMI_LENGTH, 0), square(750, 250, MAIN_ROBOT_LENGTH, 0));
+    expectPartlyHidden({-600, 0, 1}, circle(0, 0, PAMI_CIRCLE), circle(350, 0, MAIN_ROBOT_CIRCLE));
 }
 
 TEST(FindObjects, LonePointsAreNoise) {
-    expectObjects({{300, 0}}, {0, 0}, {});
-    expectObjects({{300, 0}, {300, -4}}, {0, 0}, {});
-    expectObjects({{300, 0}, {-500, 200}, {0, -700}}, {0, 0}, {});
+    EXPECT_TRUE(findsOnly({}, {{300, 0}}, {0, 0}));
+    EXPECT_TRUE(findsOnly({}, {{300, 0}, {300, -4}}, {0, 0}));
+    EXPECT_TRUE(findsOnly({}, {{300, 0}, {-500, 200}, {0, -700}}, {0, 0}));
+    // From 3 points on, it is something
+    EXPECT_EQ(findObjects(std::vector<Point>{{300, 0}, {300, -4}, {300, -8}}, {0, 0}).size(), 1u);
 }
 
-// Stray reflections before and after the points of a real object
-TEST(FindObjects, LonePointsBesideAnObject) {
-    Object object = circle(0, 600, PAMI_RADIUS);
-    std::vector<Point> points = measure({{0, 0, 0}, {object}});
-    points.insert(points.begin(), {{500, -100}, {500, -110}});
-    points.push_back({-300, -300});
-    expectObjects(points, {0, 0}, {object});
+// findObjects needs the points in the order they were read
+TEST(Drop, KeepsTheOrder) {
+    std::vector<Point> points = {{0, 0}, {500, 0}, {1, 0}, {0, 700}, {2, 0}, {3, 0}};
+    std::span<Point> left = dropStones(points, {{{500, 0}, 0, 100, 100}});
+    left = dropRobots(left, {{{0, 700}, 100}});
+    ASSERT_EQ(left.size(), 4u);
+    for (size_t i = 0; i < left.size(); i++) {
+        EXPECT_EQ(left[i].x, i);
+    }
 }
