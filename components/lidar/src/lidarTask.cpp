@@ -12,8 +12,8 @@ static constexpr int PRIORITY = 8; // below the logic, above the pathfinding
 static constexpr int STACK_BYTES = 4096;
 static constexpr int CORE = 1;
 
-// TODO: measure on the robot. Closer points are the PAMI itself, and would make mustStop block every move
-static constexpr float MIN_DISTANCE_MM = 0.0f;
+// TODO: estimate, measure on the robot. Closer points are the PAMI itself, and would make mustStop block every move
+static constexpr float MIN_DISTANCE_MM = 60.0f;
 
 static inline void logObjects(const std::vector<Point>& objects) {
     ESP_LOGD(TAG, "%u objects", (unsigned)objects.size());

@@ -10,7 +10,7 @@
 static const char* TAG = "lidar";
 
 static constexpr uart_port_t UART_PORT = UART_NUM_2;
-static constexpr TickType_t TIMEOUT = pdMS_TO_TICKS(2000); // Slamtec SDK default
+static constexpr TickType_t TIMEOUT = pdMS_TO_TICKS(3000); // the first point comes 2.1 s after SCAN (motor spin-up)
 
 // Response types, from the descriptor's last byte
 static constexpr uint8_t INFO_TYPE = 0x04;
