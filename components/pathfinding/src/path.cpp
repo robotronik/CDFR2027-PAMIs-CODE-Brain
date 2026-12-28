@@ -255,21 +255,24 @@ static std::vector<Pose> computePath(const Grid& grid, const Pose& pose, const P
     costs[startTile.line][startTile.column] = 0.0f;
     toExplore.push({startTile, 0.0f});
 
-    TileIndexes closest = startTile; // to the goal, among the explored ones
+    TileIndexes closest = startTile; // to the goal, among the free tiles explored
+    // The robot can start too close to an object: let it out by the shortest way, never back in
+    bool isLeaving = true;
     while (!toExplore.empty()) {
         TileIndexes tile = toExplore.top().indexes;
         toExplore.pop();
         bool isFree = grid[tile.line][tile.column] != BLOCKED;
+        bool isGoal = tile.line == goalTile.line && tile.column == goalTile.column;
+        if (isFree && isGoal) {
+            return straightenPath(grid, costs, pose, rebuildPath(parents, startTile, goal));
+        }
+        if (isFree) {
+            isLeaving = false;
+        }
         if (isFree && calculateHeuristic(tile, goalTile) < calculateHeuristic(closest, goalTile)) {
             closest = tile;
         }
-        if (tile.line == goalTile.line && tile.column == goalTile.column) {
-            return straightenPath(grid, costs, pose, rebuildPath(parents, startTile, goal));
-        }
 
-        // The robot can start too close to an object: let it out, but not through the object
-        static constexpr float MAX_LEAVING_TILES = 3;
-        bool isLeaving = !isFree && calculateHeuristic(startTile, tile) <= MAX_LEAVING_TILES;
         for (int dLine = -1; dLine <= 1; dLine++) {
             for (int dColumn = -1; dColumn <= 1; dColumn++) {
                 // Below 0, size_t wraps to a huge number: the check catches it too

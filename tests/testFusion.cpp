@@ -466,6 +466,18 @@ TEST(FusedPath, GoalInsideAnObjectEndsBesideIt) {
     EXPECT_LE(distanceToSide({path.back().x, path.back().y}, robot), WHEELS_RADIUS + 150); // it can be turned
 }
 
+TEST(FusedPath, GoalInsideTheStoneItStartsBesideIsNotReached) {
+    RealObject stone = lyingStone(0, 0, 0);
+    std::vector<Stone> stones = {{stone.center, stone.theta, stone.length, stone.width}};
+    for (float gap : {40.0f, 75.0f, 100.0f}) {
+        for (float x : {-100.0f, 0.0f, 100.0f}) {
+            Pose pose = {0, -STONE_WIDTH / 2 - gap, 0};
+            std::vector<Pose> path = planPath(pose, {x, 0, 0}, stones, {});
+            EXPECT_GE(clearance(pose, path, stone), std::min(gap, WHEELS_RADIUS) - 1) << gap << ", " << x;
+        }
+    }
+}
+
 // Our tile is blocked, and so is every other way: the emergency stop ignores the stones, only the path avoids them
 TEST(FusedPath, NeverGoesThroughTheStoneItStartsBeside) {
     std::vector<RealObject> wall;
