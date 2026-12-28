@@ -33,8 +33,8 @@ Host tests use GoogleTest: the installed one, else `tests/cmake/dependencies.cma
   Only the logic sends commands. Replies run one exchange behind. A ControlBoard restart sets
   `pami.controlRestarted` (its flag lasts one reply) until the logic clears it.
   Before the start signal (from the mast), poses are in the OTOS frame (origin at power-on). At it, the logic sends
-  `setPose(startPose(config, team))`: from then on everything is in the table frame (mm from the table center, x across
-  the 2000 mm width, y along the 3000 mm length, rad CCW).
+  `setPose(teamPose(config.start, team))`: from then on everything is in the table frame (mm from the table center,
+  x across the 2000 mm width, y along the 3000 mm length, rad CCW).
 - `wifi`: station started from `app_main`, left on (OTA at boot, the vision mast during a match). Empty
   `WIFI_SSID` in menuconfig = Wi-Fi and OTA off. `sdkconfig` holds the credentials: never commit it.
 - `ota`: one-shot task at boot, updates the Brain and the ControlBoard. `otaFinished()` holds the match start:
@@ -42,6 +42,10 @@ Host tests use GoogleTest: the installed one, else `tests/cmake/dependencies.cma
   `tools/ota-serve.sh` builds both firmwares and serves them.
 - `logic`: the only task that commands the ControlBoard. `app_main` picks the `Role` from `identity.cpp`, which
   maps the MAC to `PAMI_CONFIGS`; unknown MAC: no logic task, the PAMI stays still.
+  At 85 s, both roles drive straight out of the stable (`isDirect`: no pathfinding), then to their `post`, or beside
+  it if a robot is there. An `Attacker` stays in its moat. A `Defender` goes and holds its arm against an opposing
+  PAMI that comes near its post in our half (`Goal::attacked`: the emergency stop and the path ignore that one). Not
+  without the mast: it couldn't tell ours. The arm's angles and reach are TODO.
 - `lidar`, `pathfinding`, `mastLink`: publish their `Pami` values; mount offsets are TODO. The lidar drops the points
   on what the mast knows: the rest is opposing PAMIs. The pathfinding grid follows the stones and robots. The emergency
   stop only trusts the lidar, and ignores the stones the mast sees: without lidar data, the PAMI doesn't move. It stops
@@ -51,10 +55,10 @@ Host tests use GoogleTest: the installed one, else `tests/cmake/dependencies.cma
 - The [simulator](https://github.com/robotronik/CDFR2027-PAMIs-SIM) compiles `path.cpp`, `scan.cpp`,
   `mastLink/protocol.cpp` and `components/logic` (all but `LogicTask.cpp`: no IDF includes in the other files) and plays
   a whole match with them: try the roles and the pathfinding there. Its `Robot::decide` follows `LogicTask::cycle` and
-  its `brainPublishObjects` follows the lidar task: keep them in step.
+  its `brainRunRole` follows `readState`, its `brainPublishObjects` follows the lidar task: keep them in step.
 - Debug: `DEBUG_ENABLE_*` in `main.cpp` turn tasks off. Never commit one set to `false`.
 - Host tests: the files with no IDF includes (`protocol.cpp`, `match.cpp`, `identity.cpp`, `Role.cpp`,
-  `scan.cpp`, `path.cpp`) are built by `tests/`.
+  `Attacker.cpp`, `Defender.cpp`, `scan.cpp`, `path.cpp`) are built by `tests/`.
 
 ## Code conventions
 

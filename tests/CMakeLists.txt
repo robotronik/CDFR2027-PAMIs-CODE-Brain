@@ -24,6 +24,9 @@ add_host_test(testOtaPush testOtaPush.cpp ../components/controlLink/src/protocol
 add_host_test(testShared testShared.cpp)
 add_host_test(testLogic testMatch.cpp testIdentity.cpp testRole.cpp ../components/logic/src/match.cpp
               ../components/logic/src/identity.cpp ../components/logic/src/Role.cpp)
+add_host_test(testRoles testAttacker.cpp testDefender.cpp testStrategy.cpp ../components/logic/src/match.cpp
+              ../components/logic/src/identity.cpp ../components/logic/src/Role.cpp
+              ../components/logic/src/Attacker.cpp ../components/logic/src/Defender.cpp)
 add_host_test(testLidar testLidar.cpp ../components/lidar/src/scan.cpp)
 add_host_test(testPath testPath.cpp)
 add_host_test(testMastLink testMastLink.cpp ../components/mastLink/src/protocol.cpp)

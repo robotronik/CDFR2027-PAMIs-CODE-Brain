@@ -3,6 +3,7 @@
 #include <inttypes.h>
 
 #include <algorithm>
+#include <cmath>
 
 #include "esp_log.h"
 #include "freertos/task.h"
@@ -17,15 +18,22 @@ static constexpr int PRIORITY = 10; // above the LIDAR and the pathfinding
 static constexpr int STACK_BYTES = 4096;
 static constexpr int CORE = 1;
 
+// A moving goal is always ahead of its path. mm
+static constexpr float GOAL_TOLERANCE = 200;
+
 static inline bool samePose(const Pose& a, const Pose& b) {
     return a.x == b.x && a.y == b.y && a.theta == b.theta;
+}
+
+static inline bool isNear(const Pose& a, const Pose& b) {
+    return std::hypot(a.x - b.x, a.y - b.y) < GOAL_TOLERANCE;
 }
 
 // STOP until the pathfinding has a path to goal
 static Move driveTo(Pami& pami, const Pose& goal) {
     pami.goal.set(goal);
     std::vector<Pose> path;
-    if (!pami.path.get(&path, MAX_AGE) || path.empty() || !samePose(path.back(), goal)) {
+    if (!pami.path.get(&path, MAX_AGE) || path.empty() || !isNear(path.back(), goal)) {
         return STOP;
     }
     return {false, path.front()};
@@ -62,7 +70,11 @@ void LogicTask::cycle() {
 
     RobotState state = readState();
     Goal goal = role.run(phase, state);
-    Move move = goal.pose ? driveTo(pami, *goal.pose) : STOP;
+    pami.attacked.set(goal.attacked);
+    Move move = STOP;
+    if (goal.pose) {
+        move = goal.isDirect ? Move{false, *goal.pose} : driveTo(pami, *goal.pose);
+    }
     send(applyEmergencyStop(move, state));
     sendServos(goal);
 }
@@ -101,7 +113,7 @@ bool LogicTask::sendStartPose() {
     if (!pami.team.get(&team)) {
         return false;
     }
-    Pose pose = startPose(config, team);
+    Pose pose = teamPose(config.start, team);
     if (!link.setPose(pose.x, pose.y, pose.theta)) {
         return false;
     }
@@ -137,41 +149,51 @@ RobotState LogicTask::readState() {
         state.pose = pose;
     }
     std::copy(std::begin(servos), std::end(servos), std::begin(state.servos));
+
+    Team team = Team::Blue;
+    pami.team.get(&team);
+    state.start = teamPose(config.start, team);
+    state.post = teamPose(config.post, team);
+
+    state.robots = knownRobots(pami.table);
+    state.opposingPamis = opposingPamis(pami.table);
     return state;
 }
 
-Move LogicTask::applyEmergencyStop(const Move& move, const RobotState& state) {
-    if (move.stop) {
-        closeCycles = std::max(closeCycles - 1, 0);
-        return move;
-    }
-
-    const char* danger = nullptr;
-    std::vector<Square> obstacles;
+// Empty if the move is safe
+std::string LogicTask::findDanger(const Move& move, const RobotState& state) {
     if (!state.pose) {
-        danger = "no pose";
-    } else if (!pami.table.obstacles.get(&obstacles, MAX_AGE)) {
-        danger = "no lidar";
-    } else if (mustStop(*state.pose, move.target, obstacles, STOP_DISTANCE_MM)) {
-        closeCycles = std::min(closeCycles + 1, PARKED_CYCLES);
-        // It didn't leave: the path goes around it, closer than STOP_DISTANCE_MM
-        bool isParked = closeCycles == PARKED_CYCLES;
-        if (!isParked || isLaneBlocked(*state.pose, move.target, obstacles, STOP_DISTANCE_MM)) {
-            danger = "obstacle ahead";
-        }
-    } else {
-        // Not back to 0 at once: near STOP_DISTANCE_MM, the lidar noise hides it for a moment
-        closeCycles = std::max(closeCycles - 1, 0);
+        return "no pose";
     }
+    std::vector<Square> obstacles;
+    if (!pami.table.obstacles.get(&obstacles, MAX_AGE)) {
+        return "no lidar";
+    }
+    dropAttacked(obstacles, pami);
 
-    bool blocked = danger != nullptr;
-    if (blocked && !emergencyStop) {
-        ESP_LOGW(TAG, "emergency stop: %s", danger);
-    } else if (!blocked && emergencyStop) {
-        ESP_LOGI(TAG, "emergency stop ended");
+    bool isBlocked = !move.stop && mustStop(*state.pose, move.target, obstacles, STOP_DISTANCE_MM);
+    if (isBlocked) {
+        closeCycles = std::min(closeCycles + 1, PARKED_CYCLES);
+    } else {
+        closeCycles = std::max(closeCycles - 1, 0); // not 0 at once: the lidar noise hides an obstacle for a moment
     }
-    emergencyStop = blocked;
-    return blocked ? STOP : move;
+    if (closeCycles == PARKED_CYCLES) {
+        // It is parked: the path goes around it
+        isBlocked = isLaneBlocked(*state.pose, move.target, obstacles, STOP_DISTANCE_MM);
+    }
+    if (isBlocked) {
+        return "obstacle ahead";
+    }
+    return "";
+}
+
+Move LogicTask::applyEmergencyStop(const Move& move, const RobotState& state) {
+    std::string danger = findDanger(move, state);
+    if (danger != lastDanger) {
+        ESP_LOGW(TAG, "emergency stop: %s", danger.empty() ? "ended" : danger.c_str());
+        lastDanger = danger;
+    }
+    return danger.empty() ? move : STOP;
 }
 
 static inline bool isSameMove(const Move& a, const Move& b) {

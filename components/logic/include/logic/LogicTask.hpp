@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <string>
 
 #include "controlLink/ControlLink.hpp"
 #include "logic/Role.hpp"
@@ -31,6 +32,7 @@ class LogicTask {
         Phase updatePhase(std::chrono::steady_clock::time_point now);
         void handleRestart();
         RobotState readState();
+        std::string findDanger(const Move& move, const RobotState& state);
         Move applyEmergencyStop(const Move& move, const RobotState& state);
         void send(const Move& move);
         void sendServos(const Goal& goal);
@@ -43,7 +45,7 @@ class LogicTask {
         bool hasRefusedStart = false;
         std::chrono::steady_clock::time_point startTime;
         Phase lastPhase = Phase::Waiting;
-        bool emergencyStop = false;
+        std::string lastDanger;
         int closeCycles = 0; // up while something is close ahead, down while nothing is
         bool hasSent = false;
         Move lastSent = {};

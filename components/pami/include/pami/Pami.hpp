@@ -4,6 +4,8 @@
 
 #include <atomic>
 #include <chrono>
+#include <cmath>
+#include <optional>
 #include <vector>
 
 #include "pami/Shared.hpp"
@@ -78,6 +80,34 @@ inline std::vector<Square> robotsFromMast(TableState& table) {
     return robots;
 }
 
+// All the robots but us
+inline std::vector<Square> knownRobots(TableState& table) {
+    std::vector<Square> robots = robotsFromMast(table);
+    std::vector<Square> opponents;
+    if (table.opponents.pamis.get(&opponents, MAX_AGE)) {
+        robots.insert(robots.end(), opponents.begin(), opponents.end());
+    }
+    return robots;
+}
+
+// To attack one. Empty without the mast: ours would be among them
+inline std::vector<Square> opposingPamis(TableState& table) {
+    std::vector<Square> allies;
+    std::vector<Square> pamis;
+    if (!table.allies.pamis.get(&allies, MAX_AGE) || !table.opponents.pamis.get(&pamis, MAX_AGE)) {
+        return {};
+    }
+    // The mast's positions are late: the lidar sees a part of a fast robot out of them
+    static constexpr float LATE_MM = 200;
+    for (const Square& robot : robotsFromMast(table)) {
+        std::erase_if(pamis, [&](const Square& pami) {
+            float distance = std::hypot(pami.center.x - robot.center.x, pami.center.y - robot.center.y);
+            return distance - robot.length / 2 < LATE_MM;
+        });
+    }
+    return pamis;
+}
+
 // State the tasks share. One writer per field; only the logic commands the ControlBoard.
 struct Pami {
         Shared<Pose> pose;            // ControlLink, from the last ControlBoard reply
@@ -89,5 +119,28 @@ struct Pami {
         // Set by the logic when it sends the start pose: pose is in the table frame about 2 SPI exchanges later
         std::atomic<bool> hasStarted{false};
         Shared<Pose> goal;              // logic
+        Shared<std::optional<Point>> attacked; // logic: the PAMI the defender attacks
         Shared<std::vector<Pose>> path; // pathfinding. Its last point is the goal it was planned for
 };
+
+// The PAMI we attack is not an obstacle, but what is beside it is
+inline void dropAttacked(std::vector<Square>& robots, Pami& pami) {
+    std::optional<Point> attacked;
+    if (!pami.attacked.get(&attacked, MAX_AGE) || !attacked) {
+        return;
+    }
+    // Longer than a PAMI's diagonal, it is a main robot that touches it
+    static constexpr float MAX_LENGTH = 250;
+    size_t closest = 0;
+    float closestDistance = PAMI_LENGTH;
+    for (size_t i = 0; i < robots.size(); i++) {
+        float distance = std::hypot(robots[i].center.x - attacked->x, robots[i].center.y - attacked->y);
+        if (robots[i].length < MAX_LENGTH && distance < closestDistance) {
+            closest = i;
+            closestDistance = distance;
+        }
+    }
+    if (closestDistance < PAMI_LENGTH) {
+        robots.erase(robots.begin() + closest);
+    }
+}
