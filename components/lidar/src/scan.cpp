@@ -10,7 +10,8 @@ static constexpr float MOUNT_Y = 0.0f;
 // TODO: check on the robot. Largest distance (mm) between two consecutive points of one object
 static constexpr float GLOB_POINT_DISTANCE = 100.0f;
 static constexpr size_t MIN_GLOB_POINTS = 3; // fewer is noise
-// TODO: check on the table. mm: closer to a border, it is a wall or somebody. It also hides a PAMI against the border
+// TODO: check on the table. mm: closer to a border, it is a wall or somebody. It also hides a PAMI against the border.
+// Smaller, our two PAMIs in a stable see each other: each waits for the other, and none leaves
 static constexpr float TABLE_MARGIN = 150.0f;
 // TODO: check on the robot. mm: lidar and mast noise, small error on our pose
 static constexpr float STONE_MARGIN = 50.0f;
