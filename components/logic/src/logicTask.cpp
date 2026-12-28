@@ -154,8 +154,7 @@ static std::string findDanger(const std::optional<Pose>& target, const RobotStat
     } else {
         closeCycles = std::max(closeCycles - 1, 0); // not 0 at once: the lidar noise hides an obstacle for a moment
     }
-    if (closeCycles == PARKED_CYCLES) {
-        // It is parked: the path goes around it
+    if (isBlocked && closeCycles == PARKED_CYCLES) {
         isBlocked = isLaneBlocked(*state.pose, *target, obstacles, STOP_DISTANCE_MM);
     }
     if (isBlocked) {
