@@ -44,9 +44,13 @@ static void lidarTask(void* arg) {
     size_t count = 0;
     bool rotationValid = false;
     Pose pose; // the last one read
+    startScan();
     while (true) {
         LidarPoint point;
         if (!readPoint(point)) {
+            // It wasn't ready at boot, or lost its power for a moment: it only scans when asked
+            startScan();
+            rotationValid = false;
             continue;
         }
         if (point.newScan) {
@@ -72,9 +76,7 @@ static void lidarTask(void* arg) {
 }
 
 bool startLidar(Pami& pami, const LidarPins& pins) {
-    if (!initLidar(pins)) {
-        return false;
-    }
+    initLidar(pins);
     if (xTaskCreatePinnedToCore(lidarTask, "lidar", STACK_BYTES, &pami, PRIORITY, nullptr, CORE) != pdPASS) {
         ESP_LOGE(TAG, "cannot create task");
         return false;

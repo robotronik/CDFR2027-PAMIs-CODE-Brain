@@ -20,7 +20,7 @@ static constexpr uint8_t SCAN_TYPE = 0x81;
 static constexpr uint8_t HEALTH_ERROR = 2;
 static constexpr uint8_t C1_MAJOR_MODEL = 4;
 
-static void initUart(const LidarPins& pins) {
+void initLidar(const LidarPins& pins) {
     const int uartBufferSize = (1024 * 2);
     ESP_ERROR_CHECK(uart_driver_install(UART_PORT, uartBufferSize, uartBufferSize, 0, nullptr, 0));
 
@@ -76,6 +76,7 @@ static bool checkHealth() {
     }
     if (health.status == HEALTH_ERROR) {
         ESP_LOGE(TAG, "health error, code 0x%04x", health.errorCode);
+        writeRequest(LidarCommand::RESET); // the only way out of it
         return false;
     }
     if (health.status != 0) {
@@ -98,9 +99,7 @@ static bool checkModel() {
     return true;
 }
 
-bool initLidar(const LidarPins& pins) {
-    initUart(pins);
-
+bool startScan() {
     // ensure no scan is in progress
     writeRequest(LidarCommand::STOP);
     vTaskDelay(pdMS_TO_TICKS(10));
