@@ -19,9 +19,15 @@ static void pathfindingTask(void* arg) {
     while (true) {
         Pose goal;
         Pose pose;
-        // TODO: read the opponents and game objects too, once planPath avoids them
         if (pami.goal.get(&goal) && pami.pose.get(&pose, MAX_AGE)) {
-            pami.path.set(planPath(pose, goal));
+            std::vector<Stone> stones;
+            pami.table.stones.get(&stones); // no age limit: a stone stays where it was
+            std::vector<Square> robots = robotsFromMast(pami.table);
+            std::vector<Square> opponents;
+            if (pami.table.opponents.pamis.get(&opponents, MAX_AGE)) {
+                robots.insert(robots.end(), opponents.begin(), opponents.end());
+            }
+            pami.path.set(planPath(pose, goal, stones, robots));
         }
         xTaskDelayUntil(&lastWake, pdMS_TO_TICKS(PERIOD_MS));
     }

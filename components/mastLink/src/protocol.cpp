@@ -4,7 +4,7 @@
 
 #include <cmath>
 
-static bool isListValid(const Point* points, int count, int maxCount) {
+static bool arePointsValid(const Point* points, int count, int maxCount) {
     if (count > maxCount) {
         return false;
     }
@@ -16,7 +16,7 @@ static bool isListValid(const Point* points, int count, int maxCount) {
     return true;
 }
 
-static bool isListValid(const StoneMessage* stones, int count, int maxCount) {
+static bool areStonesValid(const StoneMessage* stones, int count, int maxCount) {
     if (count > maxCount) {
         return false;
     }
@@ -68,16 +68,16 @@ bool decodeTable(const uint8_t* bytes, size_t size, TableMessage* message) {
     if (decoded.version != MAST_PROTOCOL_VERSION || decoded.type != MessageType::Table) {
         return false;
     }
-    if (!isListValid(decoded.allyMainRobots, decoded.allyMainRobotCount, MAX_MAIN_ROBOTS)) {
+    if (!arePointsValid(decoded.allyMainRobots, decoded.allyMainRobotCount, MAX_MAIN_ROBOTS)) {
         return false;
     }
-    if (!isListValid(decoded.allyPamis, decoded.allyPamiCount, MAX_ALLY_PAMIS)) {
+    if (!arePointsValid(decoded.allyPamis, decoded.allyPamiCount, MAX_ALLY_PAMIS)) {
         return false;
     }
-    if (!isListValid(decoded.opponents, decoded.opponentCount, MAX_MAIN_ROBOTS)) {
+    if (!arePointsValid(decoded.opponents, decoded.opponentCount, MAX_MAIN_ROBOTS)) {
         return false;
     }
-    if (!isListValid(decoded.stones, decoded.stoneCount, MAX_STONES)) {
+    if (!areStonesValid(decoded.stones, decoded.stoneCount, MAX_STONES)) {
         return false;
     }
     *message = decoded;
@@ -87,7 +87,7 @@ bool decodeTable(const uint8_t* bytes, size_t size, TableMessage* message) {
 void publishTable(const TableMessage& message, TableState& table) {
     table.allies.mainRobots.set(toSquares(message.allyMainRobots, message.allyMainRobotCount, MAIN_ROBOT_LENGTH));
     table.allies.pamis.set(toSquares(message.allyPamis, message.allyPamiCount, PAMI_LENGTH));
-    table.opponents.fromMast.set(toSquares(message.opponents, message.opponentCount, MAIN_ROBOT_LENGTH));
+    table.opponents.mainRobots.set(toSquares(message.opponents, message.opponentCount, MAIN_ROBOT_LENGTH));
 
     std::vector<Stone> stones;
     for (int i = 0; i < message.stoneCount; i++) {

@@ -43,3 +43,18 @@ bool mustStop(const Pose& pose, const Pose& target, const std::vector<Square>& o
     }
     return false;
 }
+
+bool isLaneBlocked(const Pose& pose, const Pose& target, const std::vector<Square>& opponents, float stopDistanceMm) {
+    float moveX = target.x - pose.x;
+    float moveY = target.y - pose.y;
+    std::vector<Square> inLane;
+    for (const Square& opponent : opponents) {
+        float dx = opponent.center.x - pose.x;
+        float dy = opponent.center.y - pose.y;
+        float aside = std::fabs(dx * moveY - dy * moveX) / std::hypot(moveX, moveY);
+        if (aside - opponent.length / 2 < LANE_HALF_WIDTH_MM) {
+            inLane.push_back(opponent);
+        }
+    }
+    return mustStop(pose, target, inLane, stopDistanceMm);
+}

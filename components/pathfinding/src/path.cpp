@@ -34,11 +34,12 @@ using Costs = std::array<std::array<float, GRID_COLUMNS>, GRID_LINES>;
 // The tile we came from
 using Parents = std::array<std::array<TileIndexes, GRID_COLUMNS>, GRID_LINES>;
 
-struct Box { // aligned with the table
+struct Box {
         Point center;
-        float halfWidth;    // x, mm
-        float halfLength;   // y, mm
+        float halfWidth;     // along x at theta 0, mm
+        float halfLength;    // along y at theta 0, mm
         float radius = 0.0f; // rounds it: a robot is a box of size 0 with a radius
+        float theta = 0.0f;  // rad, counter-clockwise
 };
 
 // 2027 rules, plan G.1: piles of 320 x 110 mm stones at the start of the match
@@ -101,29 +102,66 @@ static uint8_t costAtDistance(float distance) {
     return std::lround(SAFETY_MARGIN_COST * (1.0f - margin / SAFETY_MARGIN));
 }
 
+// The line or column at position (mm from the table center), or the closest one on the table
+static inline size_t clampToGrid(float position, float tableHalfSide, size_t tileCount) {
+    float index = (position + tableHalfSide) / TILE_SIZE;
+    return (size_t)std::clamp(index, 0.0f, (float)(tileCount - 1));
+}
+
 // Objects grow by the robot's radius, so the path can treat the robot as a point
 static void addObjectToGrid(Grid& grid, const Box& object) {
-    for (size_t line = 0; line < GRID_LINES; line++) {
-        for (size_t column = 0; column < GRID_COLUMNS; column++) {
+    float cosTheta = std::cos(object.theta);
+    float sinTheta = std::sin(object.theta);
+    // Half a tile seen from the box's frame, where the tile is turned
+    float halfTile = TILE_SIZE / 2 * (std::fabs(cosTheta) + std::fabs(sinTheta));
+
+    // No tile further from the center has a cost: the others are skipped to save time
+    float halfDiagonal = std::hypot(object.halfWidth, object.halfLength);
+    float reach = halfDiagonal + object.radius + ROBOT_RADIUS + SAFETY_MARGIN + TILE_SIZE;
+    size_t firstLine = clampToGrid(object.center.x - reach, TABLE_HALF_WIDTH, GRID_LINES);
+    size_t lastLine = clampToGrid(object.center.x + reach, TABLE_HALF_WIDTH, GRID_LINES);
+    size_t firstColumn = clampToGrid(object.center.y - reach, TABLE_HALF_LENGTH, GRID_COLUMNS);
+    size_t lastColumn = clampToGrid(object.center.y + reach, TABLE_HALF_LENGTH, GRID_COLUMNS);
+
+    for (size_t line = firstLine; line <= lastLine; line++) {
+        for (size_t column = firstColumn; column <= lastColumn; column++) {
             Pose tile = tileToPose({(uint8_t)line, (uint8_t)column}, 0.0f);
+            float offsetX = tile.x - object.center.x;
+            float offsetY = tile.y - object.center.y;
+            float localX = offsetX * cosTheta + offsetY * sinTheta;
+            float localY = offsetY * cosTheta - offsetX * sinTheta;
             // From the closest point of the tile: the robot can be anywhere in it
-            float dx = std::fabs(tile.x - object.center.x) - object.halfWidth - TILE_SIZE / 2;
-            float dy = std::fabs(tile.y - object.center.y) - object.halfLength - TILE_SIZE / 2;
+            float dx = std::fabs(localX) - object.halfWidth - halfTile;
+            float dy = std::fabs(localY) - object.halfLength - halfTile;
             float distance = std::hypot(std::max(dx, 0.0f), std::max(dy, 0.0f)) - object.radius;
             grid[line][column] = std::max(grid[line][column], costAtDistance(distance));
         }
     }
 }
 
-static Grid createGrid() {
+static Grid createBorders() {
     Grid grid = {};
     for (const Box& border : BORDERS) {
         addObjectToGrid(grid, border);
     }
-    for (const Box& quarry : QUARRIES) {
-        addObjectToGrid(grid, quarry);
-    }
     return grid;
+}
+
+static void fillGrid(Grid& grid, const std::vector<Stone>& stones, const std::vector<Square>& robots) {
+    static const Grid borders = createBorders(); // they never move
+    grid = borders;
+    for (const Stone& stone : stones) {
+        addObjectToGrid(grid, {stone.center, stone.length / 2, stone.width / 2, 0.0f, stone.theta});
+    }
+    if (stones.empty()) {
+        for (const Box& quarry : QUARRIES) {
+            addObjectToGrid(grid, quarry);
+        }
+    }
+    for (const Square& robot : robots) {
+        float halfDiagonal = robot.length * (float)M_SQRT2 / 2;
+        addObjectToGrid(grid, {robot.center, 0.0f, 0.0f, halfDiagonal});
+    }
 }
 
 static inline bool compare(const Tile& tile1, const Tile& tile2) {
@@ -259,7 +297,9 @@ static std::vector<Pose> computePath(const Grid& grid, const Pose& pose, const P
     return {};
 }
 
-std::vector<Pose> planPath(const Pose& pose, const Pose& goal) {
-    static const Grid grid = createGrid(); // TODO: add the opponents, and update it as objects move
+std::vector<Pose> planPath(const Pose& pose, const Pose& goal, const std::vector<Stone>& stones,
+                           const std::vector<Square>& robots) {
+    static Grid grid; // static: too big for the stack
+    fillGrid(grid, stones, robots);
     return computePath(grid, pose, goal);
 }

@@ -25,6 +25,19 @@ static inline void logObjects(const std::vector<Square>& objects) {
     }
 }
 
+// The points on what the mast knows are dropped: the rest is opposing PAMIs
+static void publishObjects(std::span<Point> points, const Point& lidar, TableState& table) {
+    std::vector<Stone> stones;
+    table.stones.get(&stones, MAX_AGE); // none if the mast is silent: they count as obstacles
+    points = dropStones(points, stones);
+    std::vector<Square> obstacles = findObjects(points, lidar);
+    table.obstacles.set(obstacles);
+    logObjects(obstacles);
+
+    points = dropRobots(points, robotsFromMast(table));
+    table.opponents.pamis.set(findObjects(points, lidar));
+}
+
 static void lidarTask(void* arg) {
     Pami& pami = *(Pami*)arg;
     static std::array<Point, MAX_ROTATION_POINTS> rotation; // static: too big for the stack
@@ -39,9 +52,7 @@ static void lidarTask(void* arg) {
         if (point.newScan) {
             if (rotationValid && count > 0) {
                 Point lidar = toTable({0, 0, false}, pose);
-                std::vector<Square> objects = findObjects({rotation.data(), count}, lidar);
-                pami.table.opponents.fromLidar.set(objects);
-                logObjects(objects);
+                publishObjects({rotation.data(), count}, lidar, pami.table);
             }
             count = 0;
             rotationValid = true;

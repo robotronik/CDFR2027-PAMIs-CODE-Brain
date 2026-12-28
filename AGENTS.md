@@ -42,13 +42,16 @@ Host tests use GoogleTest: the installed one, else `tests/cmake/dependencies.cma
   `tools/ota-serve.sh` builds both firmwares and serves them.
 - `logic`: the only task that commands the ControlBoard. `app_main` picks the `Role` from `identity.cpp`, which
   maps the MAC to `PAMI_CONFIGS`; unknown MAC: no logic task, the PAMI stays still.
-- `lidar`, `pathfinding`, `mastLink`: publish their `Pami` values; mount offsets, opponents and moved objects in the
-  pathfinding grid (it only has the starting objects) are TODO.
+- `lidar`, `pathfinding`, `mastLink`: publish their `Pami` values; mount offsets are TODO. The lidar drops the points
+  on what the mast knows: the rest is opposing PAMIs. The pathfinding grid follows the stones and robots. The emergency
+  stop only trusts the lidar, and ignores the stones the mast sees: without lidar data, the PAMI doesn't move. It stops
+  for anything close ahead, and after 1 s takes it for parked: then only what is in its lane counts.
 - `mastLink`: UDP exchange with the vision mast (`protocol.hpp`), which gives the team, the start signal and what it
   sees on the table. Without it the match never starts.
-- The [simulator](https://github.com/robotronik/CDFR2027-PAMIs-SIM) compiles `path.cpp`, `scan.cpp` and
-  `components/logic` (all but `LogicTask.cpp`: no IDF includes in the other files) and plays a whole match with them:
-  try the roles and the pathfinding there. Its `Robot::decide` follows `LogicTask::cycle`: keep them in step.
+- The [simulator](https://github.com/robotronik/CDFR2027-PAMIs-SIM) compiles `path.cpp`, `scan.cpp`,
+  `mastLink/protocol.cpp` and `components/logic` (all but `LogicTask.cpp`: no IDF includes in the other files) and plays
+  a whole match with them: try the roles and the pathfinding there. Its `Robot::decide` follows `LogicTask::cycle` and
+  its `brainPublishObjects` follows the lidar task: keep them in step.
 - Debug: `DEBUG_ENABLE_*` in `main.cpp` turn tasks off. Never commit one set to `false`.
 - Host tests: the files with no IDF includes (`protocol.cpp`, `match.cpp`, `identity.cpp`, `Role.cpp`,
   `scan.cpp`, `path.cpp`) are built by `tests/`.

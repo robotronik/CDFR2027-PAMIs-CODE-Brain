@@ -79,3 +79,19 @@ TEST(MustStop, NotMoving) {
 TEST(MustStop, NoOpponent) {
     EXPECT_FALSE(mustStop(ORIGIN, EAST, {}, STOP_DISTANCE));
 }
+
+// Its side is 82 mm from the line we drive, then 112 mm: we pass beside it
+TEST(IsLaneBlocked, OnlyByWhatWeWouldTouch) {
+    EXPECT_TRUE(isLaneBlocked(ORIGIN, EAST, {{{200, 170}, PAMI_LENGTH}}, STOP_DISTANCE));
+    EXPECT_TRUE(isLaneBlocked(ORIGIN, EAST, {{{200, -170}, PAMI_LENGTH}}, STOP_DISTANCE));
+    EXPECT_FALSE(isLaneBlocked(ORIGIN, EAST, {{{200, 200}, PAMI_LENGTH}}, STOP_DISTANCE));
+    EXPECT_FALSE(isLaneBlocked(ORIGIN, EAST, {{{200, -200}, PAMI_LENGTH}}, STOP_DISTANCE));
+}
+
+TEST(IsLaneBlocked, FollowsADiagonalMove) {
+    Pose from = {500, -500, 0};
+    Pose target = {0, 0, 0};
+    EXPECT_TRUE(isLaneBlocked(from, target, {{{350, -350}, PAMI_LENGTH}}, STOP_DISTANCE));
+    EXPECT_FALSE(isLaneBlocked(from, target, {{{200, -500}, PAMI_LENGTH}}, STOP_DISTANCE));
+    EXPECT_FALSE(isLaneBlocked(from, target, {{{650, -650}, PAMI_LENGTH}}, STOP_DISTANCE));
+}

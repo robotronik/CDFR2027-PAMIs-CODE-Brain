@@ -27,3 +27,5 @@ add_host_test(testLogic testMatch.cpp testIdentity.cpp testRole.cpp ../component
 add_host_test(testLidar testLidar.cpp ../components/lidar/src/scan.cpp)
 add_host_test(testPath testPath.cpp)
 add_host_test(testMastLink testMastLink.cpp ../components/mastLink/src/protocol.cpp)
+add_host_test(testFusion testFusion.cpp ../components/lidar/src/scan.cpp ../components/pathfinding/src/path.cpp
+              ../components/logic/src/match.cpp)

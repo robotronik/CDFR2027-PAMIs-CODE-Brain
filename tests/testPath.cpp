@@ -18,7 +18,7 @@ static void expectPose(const Pose& pose, const Pose& expected) {
 
 TEST(Path, straightLineIsOnlyTheGoal) {
     Pose goal = {10, 1013, 1.5f};
-    std::vector<Pose> path = planPath({10, -990, 0}, goal);
+    std::vector<Pose> path = planPath({10, -990, 0}, goal, {}, {});
     ASSERT_EQ(path.size(), 1u);
     expectPose(path[0], goal);
 }
@@ -120,7 +120,8 @@ TEST(Path, justUnderTheEdgeStaysInTheGrid) {
 
 // Anywhere on a tile that is not blocked, the robot touches nothing
 TEST(Path, freeTilesClearTheObjects) {
-    Grid grid = createGrid();
+    Grid grid = {};
+    fillGrid(grid, {}, {});
     for (float x = -TABLE_HALF_WIDTH; x < TABLE_HALF_WIDTH; x += 5) {
         for (float y = -TABLE_HALF_LENGTH; y < TABLE_HALF_LENGTH; y += 5) {
             Pose pose = {x, y, 0};
@@ -133,6 +134,31 @@ TEST(Path, freeTilesClearTheObjects) {
             }
             ASSERT_LE(std::fabs(x), TABLE_HALF_WIDTH - ROBOT_RADIUS);
             ASSERT_LE(std::fabs(y), TABLE_HALF_LENGTH - ROBOT_RADIUS);
+        }
+    }
+}
+
+// A tile is seen turned from the stone: its corners come closer
+TEST(Path, freeTilesClearTurnedStones) {
+    static constexpr Box STONE = {{0, 0}, 160, 55};
+    for (int degrees = 0; degrees < 180; degrees += 15) {
+        float theta = degrees * M_PI / 180;
+        // Every few mm: the stone can be anywhere on its tile
+        for (float shift = 0; shift < TILE_SIZE; shift += 7) {
+            Grid grid = {};
+            addObjectToGrid(grid, {{shift, shift}, STONE.halfWidth, STONE.halfLength, 0, theta});
+            for (float x = -350; x < 350; x += 3) {
+                for (float y = -350; y < 350; y += 3) {
+                    TileIndexes tile = poseToTile({x, y, 0});
+                    if (grid[tile.line][tile.column] == BLOCKED) {
+                        continue;
+                    }
+                    float dx = x - shift;
+                    float dy = y - shift;
+                    Pose fromStone = {dx * std::cos(theta) + dy * std::sin(theta), dy * std::cos(theta) - dx * std::sin(theta), 0};
+                    ASSERT_GE(distanceToBox(fromStone, STONE), ROBOT_RADIUS - 0.01f) << "turned " << degrees << " at " << x << " " << y;
+                }
+            }
         }
     }
 }
@@ -153,15 +179,15 @@ TEST(Path, roundObjectsGrowInEveryDirection) {
 }
 
 TEST(Path, goalInTheSameTile) {
-    std::vector<Pose> path = planPath({1, 1, 0}, {15, 15, 1});
+    std::vector<Pose> path = planPath({1, 1, 0}, {15, 15, 1}, {}, {});
     ASSERT_EQ(path.size(), 1u);
     expectPose(path[0], {15, 15, 1});
 }
 
 TEST(Path, offTableHasNoPath) {
-    EXPECT_TRUE(planPath({0, 0, 0}, {1000, 0, 0}).empty());
-    EXPECT_TRUE(planPath({0, 0, 0}, {0, -1501, 0}).empty());
-    EXPECT_TRUE(planPath({-1001, 0, 0}, {0, 0, 0}).empty());
+    EXPECT_TRUE(planPath({0, 0, 0}, {1000, 0, 0}, {}, {}).empty());
+    EXPECT_TRUE(planPath({0, 0, 0}, {0, -1501, 0}, {}, {}).empty());
+    EXPECT_TRUE(planPath({-1001, 0, 0}, {0, 0, 0}, {}, {}).empty());
 }
 
 // Like the robot: drive to the first point, and plan again every period
@@ -173,7 +199,7 @@ TEST(Path, reachesTheGoalWhileReplanning) {
     float maxTravel = 1.05f * distance(pose, goal);
     float travel = 0;
     for (int i = 0; i < MAX_STEPS && distance(pose, goal) > 0.1f; i++) {
-        std::vector<Pose> path = planPath(pose, goal);
+        std::vector<Pose> path = planPath(pose, goal, {}, {});
         ASSERT_FALSE(path.empty());
         Pose target = path.front();
         float left = distance(pose, target);

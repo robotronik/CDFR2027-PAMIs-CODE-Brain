@@ -11,6 +11,8 @@
 static const char* TAG = "logic";
 
 static constexpr int PERIOD_MS = 20;
+// 1 s. At 0.5 s, crossing main robots are hit twice as often in simulation
+static constexpr int PARKED_CYCLES = 1000 / PERIOD_MS;
 static constexpr int PRIORITY = 10; // above the LIDAR and the pathfinding
 static constexpr int STACK_BYTES = 4096;
 static constexpr int CORE = 1;
@@ -138,17 +140,33 @@ RobotState LogicTask::readState() {
     return state;
 }
 
-// May conflict with pathfinding, rework later?
-// TODO: handle mast
 Move LogicTask::applyEmergencyStop(const Move& move, const RobotState& state) {
-    bool blocked = false;
-    if (!move.stop) {
-        std::vector<Square> opponents;
-        pami.table.opponents.fromLidar.get(&opponents, MAX_AGE);
-        blocked = !state.pose || mustStop(*state.pose, move.target, opponents, STOP_DISTANCE_MM);
+    if (move.stop) {
+        closeCycles = std::max(closeCycles - 1, 0);
+        return move;
     }
+
+    const char* danger = nullptr;
+    std::vector<Square> obstacles;
+    if (!state.pose) {
+        danger = "no pose";
+    } else if (!pami.table.obstacles.get(&obstacles, MAX_AGE)) {
+        danger = "no lidar";
+    } else if (mustStop(*state.pose, move.target, obstacles, STOP_DISTANCE_MM)) {
+        closeCycles = std::min(closeCycles + 1, PARKED_CYCLES);
+        // It didn't leave: the path goes around it, closer than STOP_DISTANCE_MM
+        bool isParked = closeCycles == PARKED_CYCLES;
+        if (!isParked || isLaneBlocked(*state.pose, move.target, obstacles, STOP_DISTANCE_MM)) {
+            danger = "obstacle ahead";
+        }
+    } else {
+        // Not back to 0 at once: near STOP_DISTANCE_MM, the lidar noise hides it for a moment
+        closeCycles = std::max(closeCycles - 1, 0);
+    }
+
+    bool blocked = danger != nullptr;
     if (blocked && !emergencyStop) {
-        ESP_LOGW(TAG, "emergency stop: %s", state.pose ? "opponent ahead" : "no pose");
+        ESP_LOGW(TAG, "emergency stop: %s", danger);
     } else if (!blocked && emergencyStop) {
         ESP_LOGI(TAG, "emergency stop ended");
     }

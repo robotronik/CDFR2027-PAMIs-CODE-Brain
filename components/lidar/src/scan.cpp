@@ -11,6 +11,10 @@ static constexpr float MOUNT_Y = 0.0f;
 static constexpr float GLOB_POINT_DISTANCE = 100.0f;
 static constexpr size_t MIN_GLOB_POINTS = 3; // fewer is noise
 static constexpr float TABLE_MARGIN = 150.0f;
+// TODO: check on the robot. mm: lidar and mast noise, small error on our pose
+static constexpr float STONE_MARGIN = 50.0f;
+// TODO: check on the robot. mm: what a robot covers at 0.5 m/s in the 200 ms its position takes to come
+static constexpr float ROBOT_MARGIN = 100.0f;
 
 bool decodeNode(const ResponseDataNode& node, LidarPoint& point) {
     bool start = node.syncAndQuality & 0x1;
@@ -37,6 +41,49 @@ Point toTable(const LidarPoint& point, const Pose& pose) {
     float y = MOUNT_Y + point.distance * sinf(angle);
     return {pose.x + x * cosf(pose.theta) - y * sinf(pose.theta),
             pose.y + x * sinf(pose.theta) + y * cosf(pose.theta)};
+}
+
+std::span<Point> dropStones(std::span<Point> points, const std::vector<Stone>& stones) {
+    // Stones outside: cos and sin are computed once per stone
+    for (const Stone& stone : stones) {
+        float cosTheta = cosf(stone.theta);
+        float sinTheta = sinf(stone.theta);
+        float halfLength = stone.length / 2 + STONE_MARGIN;
+        float halfWidth = stone.width / 2 + STONE_MARGIN;
+        size_t kept = 0;
+        for (const Point& point : points) {
+            float dx = point.x - stone.center.x;
+            float dy = point.y - stone.center.y;
+            float along = dx * cosTheta + dy * sinTheta;
+            float across = dy * cosTheta - dx * sinTheta;
+            bool insideLength = fabsf(along) <= halfLength;
+            bool insideWidth = fabsf(across) <= halfWidth;
+            if (insideLength && insideWidth) {
+                continue;
+            }
+            points[kept] = point;
+            kept++;
+        }
+        points = points.first(kept);
+    }
+    return points;
+}
+
+std::span<Point> dropRobots(std::span<Point> points, const std::vector<Square>& robots) {
+    for (const Square& robot : robots) {
+        float halfDiagonal = robot.length * (float)M_SQRT2 / 2;
+        float radius = halfDiagonal + ROBOT_MARGIN;
+        size_t kept = 0;
+        for (const Point& point : points) {
+            if (std::hypot(point.x - robot.center.x, point.y - robot.center.y) <= radius) {
+                continue;
+            }
+            points[kept] = point;
+            kept++;
+        }
+        points = points.first(kept);
+    }
+    return points;
 }
 
 // glob is not empty

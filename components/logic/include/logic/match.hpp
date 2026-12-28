@@ -22,6 +22,8 @@ constexpr int64_t STOP_MS = 99000;
 
 // To the closest side. shortcut: placeholder distance, tune it on the table (open question)
 constexpr float STOP_DISTANCE_MM = 300;
+// On each side of the move: our 70 mm radius and 30 mm of lidar error
+constexpr float LANE_HALF_WIDTH_MM = 100;
 
 // elapsedMs: time since the start signal, ignored while !started
 Phase matchPhase(bool started, int64_t elapsedMs);
@@ -30,3 +32,6 @@ const char* phaseName(Phase phase);
 
 // True if an opponent's closest side is within stopDistanceMm of pose, ahead of the move from pose to target
 bool mustStop(const Pose& pose, const Pose& target, const std::vector<Square>& opponents, float stopDistanceMm);
+
+// Same, but only for those the move would touch
+bool isLaneBlocked(const Pose& pose, const Pose& target, const std::vector<Square>& opponents, float stopDistanceMm);

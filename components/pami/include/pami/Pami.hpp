@@ -51,10 +51,11 @@ struct TableState {
                 Shared<std::vector<Square>> mainRobots; // mastLink
         } allies;
         struct {
-                Shared<std::vector<Square>> fromLidar; // lidar
-                Shared<std::vector<Square>> fromMast;  // mastLink. Main robots only: PAMIs have no ArUco tag
+                Shared<std::vector<Square>> pamis;      // lidar: what it sees that the mast doesn't know
+                Shared<std::vector<Square>> mainRobots; // mastLink
         } opponents;
-        Shared<std::vector<Stone>> stones; // mastLink
+        Shared<std::vector<Stone>> stones;     // mastLink
+        Shared<std::vector<Square>> obstacles; // lidar: all it sees but the stones, for the emergency stop
 };
 
 enum class Team : uint8_t {
@@ -64,6 +65,18 @@ enum class Team : uint8_t {
 
 // Older data is treated as absent (ControlBoard unplugged, LIDAR silent, mast Wi-Fi down)
 constexpr std::chrono::milliseconds MAX_AGE{500};
+
+// The robots whose position comes from the mast. The lists it no longer updates are left out
+inline std::vector<Square> robotsFromMast(TableState& table) {
+    std::vector<Square> robots;
+    for (auto* list : {&table.allies.pamis, &table.allies.mainRobots, &table.opponents.mainRobots}) {
+        std::vector<Square> squares;
+        if (list->get(&squares, MAX_AGE)) {
+            robots.insert(robots.end(), squares.begin(), squares.end());
+        }
+    }
+    return robots;
+}
 
 // State the tasks share. One writer per field; only the logic commands the ControlBoard.
 struct Pami {

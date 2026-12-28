@@ -44,6 +44,7 @@ class LogicTask {
         std::chrono::steady_clock::time_point startTime;
         Phase lastPhase = Phase::Waiting;
         bool emergencyStop = false;
+        int closeCycles = 0; // up while something is close ahead, down while nothing is
         bool hasSent = false;
         Move lastSent = {};
         std::optional<uint8_t> servos[SERVO_COUNT];
