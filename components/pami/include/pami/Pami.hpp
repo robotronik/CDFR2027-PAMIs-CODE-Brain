@@ -86,7 +86,7 @@ struct Pami {
 std::vector<Square> robotsFromMast(TableState& table);
 // All the robots but us
 std::vector<Square> knownRobots(TableState& table);
-// To attack one. Empty without the mast: ours would be among them
+// The ones we may attack. Empty without the mast: we couldn't tell them from ours
 std::vector<Square> opposingPamis(TableState& table);
 // The PAMI we attack is not an obstacle, but what is beside it is
 void dropAttacked(std::vector<Square>& robots, Pami& pami);

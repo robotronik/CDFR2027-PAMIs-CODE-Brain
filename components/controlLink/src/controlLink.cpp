@@ -14,8 +14,8 @@
 
 static const char* TAG = "controlLink";
 
-// The ControlBoard stops the motors after 500 ms without a valid frame
-static const int EXCHANGE_PERIOD_MS = 10; // the ControlBoard reads the OTOS every 10 ms
+// The ControlBoard reads the OTOS every 10 ms, and stops the motors after 500 ms without a valid frame
+static const int EXCHANGE_PERIOD_MS = 10;
 static const int HANDSHAKE_TIMEOUT_MS = 100;
 static const int COMMAND_QUEUE_DEPTH = 8;
 static const int PUSH_BUS_TIMEOUT_MS = 2000;
@@ -143,7 +143,6 @@ bool sendServo(uint8_t id, uint8_t angleDeg) {
     return queueCommand(command);
 }
 
-// Up to HANDSHAKE_TIMEOUT_MS
 static bool waitForHandshake() {
     // Already high: the slave armed before our ISR existed (e.g. both boards booting)
     return xSemaphoreTake(ready, pdMS_TO_TICKS(HANDSHAKE_TIMEOUT_MS)) == pdTRUE || gpio_get_level(handshakePin) == 1;

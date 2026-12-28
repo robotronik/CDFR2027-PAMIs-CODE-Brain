@@ -39,7 +39,7 @@ class Role {
         virtual void attack(const RobotState& state) = 0;
         virtual void finished(const RobotState& state) {}
 
-        // True once out. Straight ahead first: in the stable, the neighbour is 1 cm away
+        // Sets the goal straight ahead, the neighbour is 1 cm away. True once out
         bool leaveStable(const RobotState& state);
         // The post, or stepMm beside it along its theta if a robot is there
         Pose freeSpot(const RobotState& state, float stepMm);

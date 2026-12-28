@@ -10,6 +10,7 @@ static constexpr float MOUNT_Y = 0.0f;
 // TODO: check on the robot. Largest distance (mm) between two consecutive points of one object
 static constexpr float GLOB_POINT_DISTANCE = 100.0f;
 static constexpr size_t MIN_GLOB_POINTS = 3; // fewer is noise
+// TODO: check on the table. mm: closer to a border, it is a wall or somebody. It also hides a PAMI against the border
 static constexpr float TABLE_MARGIN = 150.0f;
 // TODO: check on the robot. mm: lidar and mast noise, small error on our pose
 static constexpr float STONE_MARGIN = 50.0f;
@@ -44,7 +45,7 @@ Point toTable(const LidarPoint& point, const Pose& pose) {
 }
 
 std::span<Point> dropStones(std::span<Point> points, const std::vector<Stone>& stones) {
-    // Stones outside: cos and sin are computed once per stone
+    // The stones in the outer loop: cos and sin are computed once per stone
     for (const Stone& stone : stones) {
         float cosTheta = cosf(stone.theta);
         float sinTheta = sinf(stone.theta);

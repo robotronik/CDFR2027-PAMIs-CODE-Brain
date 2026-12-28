@@ -93,7 +93,7 @@ static void mastLinkTask(void* arg) {
         }
     }
 
-    ESP_LOGI(TAG, "%s found", CONFIG_MAST_HOST); // if nothing follows, it doesn't answer
+    ESP_LOGI(TAG, "%s found", CONFIG_MAST_HOST); // if nothing follows: it doesn't answer, or we have no pose to send
     bool wasAnswering = false;
     TickType_t lastWake = xTaskGetTickCount();
     while (true) {

@@ -19,8 +19,8 @@ static constexpr size_t GRID_LINES = 2 * TABLE_HALF_WIDTH / TILE_SIZE;
 static constexpr size_t GRID_COLUMNS = 2 * TABLE_HALF_LENGTH / TILE_SIZE;
 
 struct TileIndexes {
-        uint8_t line;
-        uint8_t column;
+        uint8_t line;   // along x, the table's width
+        uint8_t column; // along y, its length
 };
 static_assert(GRID_LINES <= 256 && GRID_COLUMNS <= 256);
 
@@ -63,7 +63,7 @@ static constexpr Box BORDERS[] = {
     {{0, TABLE_HALF_LENGTH}, TABLE_HALF_WIDTH, 0},
 };
 
-// Same sums as poseToTile: just under the edge they round up to it, one tile too far
+// Adds first, like poseToTile: just under the edge, the float sum rounds up to the edge, one tile too far
 static bool isOnTable(const Pose& pose) {
     bool insideWidth = pose.x >= -TABLE_HALF_WIDTH && pose.x + TABLE_HALF_WIDTH < 2 * TABLE_HALF_WIDTH;
     bool insideLength = pose.y >= -TABLE_HALF_LENGTH && pose.y + TABLE_HALF_LENGTH < 2 * TABLE_HALF_LENGTH;
@@ -112,7 +112,7 @@ static inline size_t clampToGrid(float position, float tableHalfSide, size_t til
 static void addObjectToGrid(Grid& grid, const Box& object) {
     float cosTheta = std::cos(object.theta);
     float sinTheta = std::sin(object.theta);
-    // Half a tile seen from the box's frame, where the tile is turned
+    // Half the width of a tile along the axes of the box, which can be turned
     float halfTile = TILE_SIZE / 2 * (std::fabs(cosTheta) + std::fabs(sinTheta));
 
     // No tile further from the center has a cost: the others are skipped to save time

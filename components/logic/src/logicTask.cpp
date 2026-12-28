@@ -23,7 +23,7 @@ static constexpr int PRIORITY = 10; // above the LIDAR and the pathfinding
 static constexpr int STACK_BYTES = 4096;
 static constexpr int CORE = 1;
 
-// A moving goal is always ahead of its path. mm
+// mm. The defender's goal moves: a path that ends this close to it is still good
 static constexpr float GOAL_TOLERANCE = 200;
 
 struct Move {
@@ -71,7 +71,7 @@ static void updateStart(std::chrono::steady_clock::time_point now) {
     if (!otaFinished()) {
         return;
     }
-    // The mast repeats it until we start: an older one comes from a cord pulled by mistake
+    // The mast repeats the start until we take it: an old one comes from a cord pulled by mistake
     if (!pami->startTime.get(&startTime, MAX_AGE)) {
         return;
     }

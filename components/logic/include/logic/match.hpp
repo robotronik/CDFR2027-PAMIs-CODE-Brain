@@ -9,7 +9,7 @@
 // No IDF includes: the host tests build this
 
 enum class Phase {
-    Waiting,  // before the start: nothing moves
+    Waiting,  // before the start: no driving, servos allowed
     Stable,   // 0 to 85 s: stay in the stable
     Attack,   // 85 to 99 s: leave, move, actuators
     Finished, // 99 s and after: stop sent, no other command

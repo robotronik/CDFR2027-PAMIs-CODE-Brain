@@ -28,7 +28,7 @@ std::vector<Square> opposingPamis(TableState& table) {
     if (!table.allies.pamis.get(&allies, MAX_AGE) || !table.opponents.pamis.get(&pamis, MAX_AGE)) {
         return {};
     }
-    // The mast's positions are late: the lidar sees a part of a fast robot out of them
+    // The mast is late: the lidar sees a fast robot ahead of where the mast puts it
     static constexpr float LATE_MM = 200;
     for (const Square& robot : robotsFromMast(table)) {
         std::erase_if(pamis, [&](const Square& pami) {
@@ -44,7 +44,7 @@ void dropAttacked(std::vector<Square>& robots, Pami& pami) {
     if (!pami.attacked.get(&attacked, MAX_AGE) || !attacked) {
         return;
     }
-    // Longer than a PAMI's diagonal, it is a main robot that touches it
+    // Longer than a PAMI's diagonal: a main robot, even if it touches the PAMI
     static constexpr float MAX_LENGTH = 250;
     size_t closest = 0;
     float closestDistance = PAMI_LENGTH;

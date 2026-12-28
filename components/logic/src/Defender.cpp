@@ -10,7 +10,7 @@ static constexpr std::optional<uint8_t> ARM_DEPLOYED;
 static constexpr float BODY_GAP_MM = 50;
 static constexpr float ROBOT_RADIUS_MM = 70;
 
-// From the post, that is 710 mm from the middle of our two side moats
+// Reaches the middle of our two side moats, 710 mm from the post
 static constexpr float GUARD_RADIUS_MM = 800;
 
 // Beside a main robot parked on the post

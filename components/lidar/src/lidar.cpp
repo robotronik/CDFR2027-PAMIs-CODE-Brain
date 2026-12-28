@@ -98,7 +98,6 @@ static bool checkModel() {
     return true;
 }
 
-// call in startLidar
 bool initLidar(const LidarPins& pins) {
     initUart(pins);
 

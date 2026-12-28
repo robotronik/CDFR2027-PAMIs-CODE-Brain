@@ -60,7 +60,7 @@ void encodeSetPose(uint8_t* frame, uint8_t seq, float x, float y, float theta);
 // false on bad magic or bad CRC
 bool decodeReply(const uint8_t* frame, Reply* reply);
 
-// Reply from OTA_BEGIN until the Control reboots: bytes 3..15 carry position and size instead of a pose
+// Reply from OTA_BEGIN until the Control reboots: bytes 3 to 10 carry position and size instead of a pose.
 // Status, flags and seq are in the Reply decodeReply gives for the same frame
 struct OtaReply {
         uint32_t position;
@@ -72,5 +72,5 @@ void encodeOtaData(uint8_t* frame, uint8_t seq, uint32_t offset, const uint8_t* 
 void encodeOtaEnd(uint8_t* frame, uint8_t seq, uint32_t crc);
 void encodeOtaConfirm(uint8_t* frame, uint8_t seq, uint32_t crc, uint32_t size);
 
-// false on bad magic, bad CRC, or [11..15] not zero (a pose reply)
+// false on bad magic, bad CRC, or bytes 11 to 14 not zero (a pose reply)
 bool decodeOtaReply(const uint8_t* frame, OtaReply* reply);

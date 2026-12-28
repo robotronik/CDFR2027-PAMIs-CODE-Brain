@@ -6,10 +6,10 @@
 
 #include "pami/Pami.hpp"
 
-// No IDF includes: the host tests can build this
+// No IDF includes: the host tests build this
 
 struct __attribute__((packed)) ResponseDataNode {
-        uint8_t syncAndQuality; // 8:2 quality 1:0 s/!s
+        uint8_t syncAndQuality; // bits 7 to 2: quality, bit 1: !newScan, bit 0: newScan
         uint16_t angle;
         uint16_t distance;
 };

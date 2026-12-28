@@ -4,7 +4,7 @@ menu "Wi-Fi"
         string "Wi-Fi SSID"
         default ""
         help
-            empty = Wi-Fi off (and so no OTA)
+            Empty = Wi-Fi off: no OTA, and no match (the mast gives the start signal)
 
     config WIFI_PASSWORD
         string "Wi-Fi password"
