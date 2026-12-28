@@ -1,5 +1,6 @@
 #include "logic/match.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 Phase matchPhase(bool started, int64_t elapsedMs) {
@@ -56,5 +57,7 @@ bool isLaneBlocked(const Pose& pose, const Pose& target, const std::vector<Squar
             inLane.push_back(opponent);
         }
     }
-    return mustStop(pose, target, inLane, stopDistanceMm);
+    // What is past the target isn't in the way
+    float reach = std::hypot(moveX, moveY) + LANE_HALF_WIDTH_MM;
+    return mustStop(pose, target, inLane, std::min(stopDistanceMm, reach));
 }

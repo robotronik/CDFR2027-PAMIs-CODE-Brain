@@ -231,17 +231,13 @@ static std::vector<Pose> straightenPath(const Grid& grid, const Costs& costs, co
     return points;
 }
 
-// A*. Empty if there is no path.
+// A*. If the goal can't be reached, the path ends as close to it as it can
 static std::vector<Pose> computePath(const Grid& grid, const Pose& pose, const Pose& goal) {
     if (!isOnTable(pose) || !isOnTable(goal)) {
         return {};
     }
     TileIndexes startTile = poseToTile(pose);
     TileIndexes goalTile = poseToTile(goal);
-    // A* would search the whole table before giving up
-    if (grid[goalTile.line][goalTile.column] == BLOCKED) {
-        return {};
-    }
     // Nothing on the way: no path can be cheaper
     float distance = std::hypot(goal.x - pose.x, goal.y - pose.y) / TILE_SIZE;
     if (lineCost(grid, pose, goal) <= distance) {
@@ -259,15 +255,21 @@ static std::vector<Pose> computePath(const Grid& grid, const Pose& pose, const P
     costs[startTile.line][startTile.column] = 0.0f;
     toExplore.push({startTile, 0.0f});
 
+    TileIndexes closest = startTile; // to the goal, among the explored ones
     while (!toExplore.empty()) {
         TileIndexes tile = toExplore.top().indexes;
         toExplore.pop();
+        bool isFree = grid[tile.line][tile.column] != BLOCKED;
+        if (isFree && calculateHeuristic(tile, goalTile) < calculateHeuristic(closest, goalTile)) {
+            closest = tile;
+        }
         if (tile.line == goalTile.line && tile.column == goalTile.column) {
             return straightenPath(grid, costs, pose, rebuildPath(parents, startTile, goal));
         }
 
-        // The robot can start too close to an object: let it out, never back in
-        bool isLeaving = grid[tile.line][tile.column] == BLOCKED;
+        // The robot can start too close to an object: let it out, but not through the object
+        static constexpr float MAX_LEAVING_TILES = 3;
+        bool isLeaving = !isFree && calculateHeuristic(startTile, tile) <= MAX_LEAVING_TILES;
         for (int dLine = -1; dLine <= 1; dLine++) {
             for (int dColumn = -1; dColumn <= 1; dColumn++) {
                 // Below 0, size_t wraps to a huge number: the check catches it too
@@ -294,7 +296,10 @@ static std::vector<Pose> computePath(const Grid& grid, const Pose& pose, const P
             }
         }
     }
-    return {};
+    if (grid[closest.line][closest.column] == BLOCKED) {
+        return {};
+    }
+    return straightenPath(grid, costs, pose, rebuildPath(parents, startTile, tileToPose(closest, goal.theta)));
 }
 
 std::vector<Pose> planPath(const Pose& pose, const Pose& goal, const std::vector<Stone>& stones,

@@ -377,7 +377,7 @@ TEST(FusedPath, DrivesBetweenStonesOnlyIfTheyLeaveRoom) {
     }
 }
 
-// A wall across the table, with a gap between two turned stones: it fits, or there is no path
+// A wall across the table, with a gap between two turned stones: it fits, or the path stops before
 TEST(FusedPath, NeverSqueezesThroughANarrowGap) {
     Pose pose = {0, -400, 0};
     Pose goal = {0, 400, 0};
@@ -392,10 +392,9 @@ TEST(FusedPath, NeverSqueezesThroughANarrowGap) {
             }
         }
         std::vector<Pose> path = planPath(pose, goal, wall, {});
-        if (path.empty()) {
-            EXPECT_LT(gap, 220); // our width and 2 tiles of the grid
-            continue;
-        }
+        ASSERT_FALSE(path.empty());
+        bool isThrough = path.back().y > 0;
+        EXPECT_TRUE(isThrough || gap < 220); // our width and 2 tiles of the grid
         for (const Stone& stone : wall) {
             RealObject object = {stone.center, stone.theta, stone.length, stone.width};
             EXPECT_GE(clearance(pose, path, object), WHEELS_RADIUS);
@@ -451,11 +450,39 @@ TEST(FusedPath, AvoidsAMainRobotBehindAStone) {
     }
 }
 
-TEST(FusedPath, GoalInsideAnObjectHasNoPath) {
+TEST(FusedPath, GoalInsideAnObjectEndsBesideIt) {
     Pose goal = {0, 500, 0};
+    RealObject stone = lyingStone(0, 500, 1);
+    std::vector<Pose> path = planPath(ORIGIN, goal, stonesSeenByMast({stone}, 1), {});
+    ASSERT_FALSE(path.empty());
+    EXPECT_GE(clearance(ORIGIN, path, stone), WHEELS_RADIUS);
+    EXPECT_LE(distanceToSide({path.back().x, path.back().y}, stone), WHEELS_RADIUS + 100);
+
+    RealObject robot = mainRobot(0, 500, 0);
     std::vector<Stone> elsewhere = stonesSeenByMast({lyingStone(700, -700, 0)}, 1);
-    EXPECT_TRUE(planPath(ORIGIN, goal, stonesSeenByMast({lyingStone(0, 500, 1)}, 1), {}).empty());
-    EXPECT_TRUE(planPath(ORIGIN, goal, elsewhere, {robotSeenByMast(mainRobot(0, 500, 0))}).empty());
+    path = planPath(ORIGIN, goal, elsewhere, {robotSeenByMast(robot)});
+    ASSERT_FALSE(path.empty());
+    EXPECT_GE(clearance(ORIGIN, path, robot), WHEELS_RADIUS);
+    EXPECT_LE(distanceToSide({path.back().x, path.back().y}, robot), WHEELS_RADIUS + 150); // it can be turned
+}
+
+// Our tile is blocked, and so is every other way: the emergency stop ignores the stones, only the path avoids them
+TEST(FusedPath, NeverGoesThroughTheStoneItStartsBeside) {
+    std::vector<RealObject> wall;
+    for (float x = -840; x < TABLE_HALF_WIDTH; x += STONE_LENGTH) {
+        wall.push_back(lyingStone(x, 0, 0));
+    }
+    std::vector<Stone> stones;
+    for (const RealObject& stone : wall) {
+        stones.push_back({stone.center, stone.theta, stone.length, stone.width});
+    }
+    for (float gap : {40.0f, 75.0f, 100.0f}) {
+        Pose pose = {0, -STONE_WIDTH / 2 - gap, 0};
+        std::vector<Pose> path = planPath(pose, {0, 800, 0}, stones, {});
+        for (const RealObject& stone : wall) {
+            EXPECT_GE(clearance(pose, path, stone), std::min(gap, WHEELS_RADIUS) - 1) << gap;
+        }
+    }
 }
 
 // It leaves without pushing into the object, even when the errors put it closer than it can be

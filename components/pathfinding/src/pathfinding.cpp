@@ -15,6 +15,7 @@ static constexpr int CORE = 1;
 
 static void pathfindingTask(void* arg) {
     Pami& pami = *(Pami*)arg;
+    bool couldReachGoal = true;
     TickType_t lastWake = xTaskGetTickCount();
     while (true) {
         Pose goal;
@@ -24,7 +25,13 @@ static void pathfindingTask(void* arg) {
             pami.table.stones.get(&stones); // no age limit: a stone stays where it was
             std::vector<Square> robots = knownRobots(pami.table);
             dropAttacked(robots, pami);
-            pami.path.set(planPath(pose, goal, stones, robots));
+            std::vector<Pose> path = planPath(pose, goal, stones, robots);
+            pami.path.set(path);
+            bool reachesGoal = !path.empty() && path.back().x == goal.x && path.back().y == goal.y;
+            if (!reachesGoal && couldReachGoal) {
+                ESP_LOGW(TAG, "no way to the goal");
+            }
+            couldReachGoal = reachesGoal;
         }
         xTaskDelayUntil(&lastWake, pdMS_TO_TICKS(PERIOD_MS));
     }

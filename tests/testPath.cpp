@@ -89,12 +89,16 @@ TEST(Path, KeepsAwayWhenThereIsRoom) {
     }
 }
 
-TEST(Path, ClosedWallHasNoPath) {
+TEST(Path, ClosedWallEndsBesideIt) {
     Grid grid = {};
     for (auto& line : grid) {
         line[GRID_COLUMNS / 2] = BLOCKED;
     }
-    EXPECT_TRUE(computePath(grid, {0, -1000, 0}, {0, 1000, 0}).empty());
+    std::vector<Pose> path = computePath(grid, {0, -1000, 0}, {0, 1000, 0});
+    ASSERT_FALSE(path.empty());
+    EXPECT_NEAR(path.back().x, 0, TILE_SIZE);
+    EXPECT_LT(path.back().y, 0);
+    EXPECT_GT(path.back().y, -2 * TILE_SIZE);
 }
 
 static float distanceToBox(const Pose& pose, const Box& box) {
