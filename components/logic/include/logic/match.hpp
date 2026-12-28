@@ -25,5 +25,5 @@ Phase matchPhase(bool started, int64_t elapsedMs);
 
 const char* phaseName(Phase phase);
 
-// True if an opponent is within stopDistanceMm of pose and ahead of the move from pose to target
-bool mustStop(const Pose& pose, const Pose& target, const std::vector<Point>& opponents, float stopDistanceMm);
+// True if an opponent's closest side is within stopDistanceMm of pose, ahead of the move from pose to target
+bool mustStop(const Pose& pose, const Pose& target, const std::vector<Square>& opponents, float stopDistanceMm);

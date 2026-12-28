@@ -1,5 +1,6 @@
 #include "lidar/scan.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 // TODO: measure on the robot. Lidar 0° direction (rad, counter-clockwise from the robot front) and position (mm)
@@ -39,23 +40,28 @@ Point toTable(const LidarPoint& point, const Pose& pose) {
 }
 
 // glob is not empty
-static Point calculateMeanPointFromGlob(const std::vector<Point>& glob) {
-    Point meanPoint = {0.0f, 0.0f};
+static Square calculateSquareFromGlob(const std::vector<Point>& glob, const Point& lidar) {
+    float closest = INFINITY;
+    Point mean = {0.0f, 0.0f};
     for (const Point& point : glob) {
-        meanPoint.x += point.x;
-        meanPoint.y += point.y;
+        closest = std::min(closest, std::hypot(point.x - lidar.x, point.y - lidar.y));
+        mean.x += point.x / glob.size();
+        mean.y += point.y / glob.size();
     }
-    meanPoint.x /= glob.size();
-    meanPoint.y /= glob.size();
-    return meanPoint;
+    float length = std::hypot(glob.back().x - glob.front().x, glob.back().y - glob.front().y);
+
+    // The center of a square is half its seen length behind its closest point, whatever its angle
+    float ratio = (closest + length / 2) / std::hypot(mean.x - lidar.x, mean.y - lidar.y);
+    Point center = {lidar.x + ratio * (mean.x - lidar.x), lidar.y + ratio * (mean.y - lidar.y)};
+    return {center, length};
 }
 
 static inline bool isNewGlob(const Point& last, const Point& point) {
     return !isOnTable(point) || std::hypot(point.x - last.x, point.y - last.y) > GLOB_POINT_DISTANCE;
 }
 
-std::vector<Point> findObjects(std::span<const Point> points) {
-    std::vector<Point> objects;
+std::vector<Square> findObjects(std::span<const Point> points, const Point& lidar) {
+    std::vector<Square> objects;
     if (points.empty()) {
         return objects;
     }
@@ -76,7 +82,7 @@ std::vector<Point> findObjects(std::span<const Point> points) {
         bool isOver = i == points.size();
         if (isOver || isNewGlob(lastPoint, point)) {
             if (currentGlob.size() >= MIN_GLOB_POINTS) {
-                objects.push_back(calculateMeanPointFromGlob(currentGlob));
+                objects.push_back(calculateSquareFromGlob(currentGlob, lidar));
             }
             currentGlob.clear();
         }

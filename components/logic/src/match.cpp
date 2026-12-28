@@ -1,5 +1,7 @@
 #include "logic/match.hpp"
 
+#include <cmath>
+
 Phase matchPhase(bool started, int64_t elapsedMs) {
     if (!started) {
         return Phase::Waiting;
@@ -27,13 +29,13 @@ const char* phaseName(Phase phase) {
     return "?";
 }
 
-bool mustStop(const Pose& pose, const Pose& target, const std::vector<Point>& opponents, float stopDistanceMm) {
+bool mustStop(const Pose& pose, const Pose& target, const std::vector<Square>& opponents, float stopDistanceMm) {
     float moveX = target.x - pose.x;
     float moveY = target.y - pose.y;
-    for (const Point& opponent : opponents) {
-        float dx = opponent.x - pose.x;
-        float dy = opponent.y - pose.y;
-        bool close = dx * dx + dy * dy < stopDistanceMm * stopDistanceMm;
+    for (const Square& opponent : opponents) {
+        float dx = opponent.center.x - pose.x;
+        float dy = opponent.center.y - pose.y;
+        bool close = std::hypot(dx, dy) - opponent.length / 2 < stopDistanceMm;
         bool ahead = dx * moveX + dy * moveY > 0; // a zero move is never ahead
         if (close && ahead) {
             return true;

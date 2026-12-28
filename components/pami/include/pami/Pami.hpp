@@ -21,13 +21,23 @@ struct Point {
         float y;
 };
 
+// Something on the table. Each type adds its size
+struct GameObject {
+        Point center;
+};
+
+// All the lidar can tell: what it sees is taken for a square, at any angle
+struct Square : GameObject {
+        float length; // mm, what is seen of it
+};
+
 constexpr float TABLE_HALF_WIDTH = 1000.0f;  // x, mm
 constexpr float TABLE_HALF_LENGTH = 1500.0f; // y, mm
 
 struct TableState {
         Shared<std::vector<Point>> allies; // mastLink
         struct {
-                Shared<std::vector<Point>> fromLidar; // lidar
+                Shared<std::vector<Square>> fromLidar; // lidar
                 Shared<std::vector<Point>> fromMast;  // mastLink
         } opponents;
         Shared<std::vector<Point>> gameObjects; // mastLink

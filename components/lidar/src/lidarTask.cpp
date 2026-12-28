@@ -18,10 +18,10 @@ static constexpr float MIN_DISTANCE_MM = 60.0f;
 // The C1 measures 5000 points/s and turns at 8 Hz at the slowest: 625, plus a margin
 static constexpr size_t MAX_ROTATION_POINTS = 700;
 
-static inline void logObjects(const std::vector<Point>& objects) {
+static inline void logObjects(const std::vector<Square>& objects) {
     ESP_LOGD(TAG, "%u objects", (unsigned)objects.size());
-    for (const Point& object : objects) {
-        ESP_LOGD(TAG, "object at x %.0f mm y %.0f mm", object.x, object.y);
+    for (const Square& object : objects) {
+        ESP_LOGD(TAG, "object at x %.0f mm y %.0f mm, %.0f mm long", object.center.x, object.center.y, object.length);
     }
 }
 
@@ -30,6 +30,7 @@ static void lidarTask(void* arg) {
     static std::array<Point, MAX_ROTATION_POINTS> rotation; // static: too big for the stack
     size_t count = 0;
     bool rotationValid = false;
+    Pose pose; // the last one read
     while (true) {
         LidarPoint point;
         if (!readPoint(point)) {
@@ -37,7 +38,8 @@ static void lidarTask(void* arg) {
         }
         if (point.newScan) {
             if (rotationValid && count > 0) {
-                std::vector<Point> objects = findObjects({rotation.data(), count});
+                Point lidar = toTable({0, 0, false}, pose);
+                std::vector<Square> objects = findObjects({rotation.data(), count}, lidar);
                 pami.table.opponents.fromLidar.set(objects);
                 logObjects(objects);
             }
@@ -47,7 +49,6 @@ static void lidarTask(void* arg) {
         if (point.distance <= MIN_DISTANCE_MM) {
             continue;
         }
-        Pose pose;
         if (!pami.pose.get(&pose, MAX_AGE)) {
             rotationValid = false;
             continue;

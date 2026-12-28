@@ -27,5 +27,5 @@ bool decodeNode(const ResponseDataNode& node, LidarPoint& point);
 // A lidar point in the table frame. pose: the robot's when the point was read.
 Point toTable(const LidarPoint& point, const Pose& pose);
 
-// Mean point of each object. points: one rotation, in the order they were read, table frame
-std::vector<Point> findObjects(std::span<const Point> points);
+// Each object seen. points: one rotation, in the order they were read. lidar: its position. Both in the table frame
+std::vector<Square> findObjects(std::span<const Point> points, const Point& lidar);
