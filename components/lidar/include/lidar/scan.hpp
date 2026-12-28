@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <span>
 #include <vector>
 
 #include "pami/Pami.hpp"
@@ -27,11 +26,10 @@ bool decodeNode(const ResponseDataNode& node, LidarPoint& point);
 // A lidar point in the table frame. pose: the robot's when the point was read.
 Point toTable(const LidarPoint& point, const Pose& pose);
 
-// Both move the points to keep to the front of points, in the same order, and return them.
-// Without the points that are on a stone
-std::span<Point> dropStones(std::span<Point> points, const std::vector<Stone>& stones);
-// Without the points that are on a robot. Its angle isn't known
-std::span<Point> dropRobots(std::span<Point> points, const std::vector<Square>& robots);
+// Erases the points that are on a stone
+void dropStones(std::vector<Point>& points, const std::vector<Stone>& stones);
+// Erases the points that are on a robot, whatever its angle
+void dropRobots(std::vector<Point>& points, const std::vector<Square>& robots);
 
 // Each object seen. points: one rotation, in the order they were read. lidar: its position. Both in the table frame
-std::vector<Square> findObjects(std::span<const Point> points, const Point& lidar);
+std::vector<Square> findObjects(const std::vector<Point>& points, const Point& lidar);

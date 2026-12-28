@@ -30,7 +30,7 @@ bool decodeNode(const ResponseDataNode& node, LidarPoint& point) {
     return true;
 }
 
-static inline bool isOnTable(const Point& point) {
+static inline bool isAwayFromBorders(const Point& point) {
     bool insideWidth = fabsf(point.x) < TABLE_HALF_WIDTH - TABLE_MARGIN;
     bool insideLength = fabsf(point.y) < TABLE_HALF_LENGTH - TABLE_MARGIN;
     return insideWidth && insideLength;
@@ -44,47 +44,32 @@ Point toTable(const LidarPoint& point, const Pose& pose) {
             pose.y + x * sinf(pose.theta) + y * cosf(pose.theta)};
 }
 
-std::span<Point> dropStones(std::span<Point> points, const std::vector<Stone>& stones) {
-    // The stones in the outer loop: cos and sin are computed once per stone
+void dropStones(std::vector<Point>& points, const std::vector<Stone>& stones) {
     for (const Stone& stone : stones) {
         float cosTheta = cosf(stone.theta);
         float sinTheta = sinf(stone.theta);
         float halfLength = stone.length / 2 + STONE_MARGIN;
         float halfWidth = stone.width / 2 + STONE_MARGIN;
-        size_t kept = 0;
-        for (const Point& point : points) {
+        std::erase_if(points, [&](const Point& point) {
             float dx = point.x - stone.center.x;
             float dy = point.y - stone.center.y;
             float along = dx * cosTheta + dy * sinTheta;
             float across = dy * cosTheta - dx * sinTheta;
             bool insideLength = fabsf(along) <= halfLength;
             bool insideWidth = fabsf(across) <= halfWidth;
-            if (insideLength && insideWidth) {
-                continue;
-            }
-            points[kept] = point;
-            kept++;
-        }
-        points = points.first(kept);
+            return insideLength && insideWidth;
+        });
     }
-    return points;
 }
 
-std::span<Point> dropRobots(std::span<Point> points, const std::vector<Square>& robots) {
+void dropRobots(std::vector<Point>& points, const std::vector<Square>& robots) {
     for (const Square& robot : robots) {
         float halfDiagonal = robot.length * (float)M_SQRT2 / 2;
         float radius = halfDiagonal + ROBOT_MARGIN;
-        size_t kept = 0;
-        for (const Point& point : points) {
-            if (std::hypot(point.x - robot.center.x, point.y - robot.center.y) <= radius) {
-                continue;
-            }
-            points[kept] = point;
-            kept++;
-        }
-        points = points.first(kept);
+        std::erase_if(points, [&](const Point& point) {
+            return std::hypot(point.x - robot.center.x, point.y - robot.center.y) <= radius;
+        });
     }
-    return points;
 }
 
 // glob is not empty
@@ -105,10 +90,10 @@ static Square calculateSquareFromGlob(const std::vector<Point>& glob, const Poin
 }
 
 static inline bool isNewGlob(const Point& last, const Point& point) {
-    return !isOnTable(point) || std::hypot(point.x - last.x, point.y - last.y) > GLOB_POINT_DISTANCE;
+    return !isAwayFromBorders(point) || std::hypot(point.x - last.x, point.y - last.y) > GLOB_POINT_DISTANCE;
 }
 
-std::vector<Square> findObjects(std::span<const Point> points, const Point& lidar) {
+std::vector<Square> findObjects(const std::vector<Point>& points, const Point& lidar) {
     std::vector<Square> objects;
     if (points.empty()) {
         return objects;
@@ -134,7 +119,7 @@ std::vector<Square> findObjects(std::span<const Point> points, const Point& lida
             }
             currentGlob.clear();
         }
-        if (isOnTable(point)) {
+        if (isAwayFromBorders(point)) {
             currentGlob.push_back(point);
         }
         lastPoint = point;

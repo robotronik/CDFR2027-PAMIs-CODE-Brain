@@ -1,6 +1,5 @@
 #include "lidar/lidarTask.hpp"
 
-#include <array>
 #include <vector>
 
 #include "esp_log.h"
@@ -26,22 +25,22 @@ static inline void logObjects(const std::vector<Square>& objects) {
 }
 
 // The points on what the mast knows are dropped: the rest is opposing PAMIs
-static void publishObjects(std::span<Point> points, const Point& lidar, TableState& table) {
+static void publishObjects(std::vector<Point>& points, const Point& lidar, TableState& table) {
     std::vector<Stone> stones;
     table.stones.get(&stones, MAX_AGE); // none if the mast is silent: they count as obstacles
-    points = dropStones(points, stones);
+    dropStones(points, stones);
     std::vector<Square> obstacles = findObjects(points, lidar);
     table.obstacles.set(obstacles);
     logObjects(obstacles);
 
-    points = dropRobots(points, robotsFromMast(table));
+    dropRobots(points, robotsFromMast(table));
     table.opponents.pamis.set(findObjects(points, lidar));
 }
 
 static void lidarTask(void* arg) {
     Pami& pami = *(Pami*)arg;
-    static std::array<Point, MAX_ROTATION_POINTS> rotation; // static: too big for the stack
-    size_t count = 0;
+    std::vector<Point> rotation;
+    rotation.reserve(MAX_ROTATION_POINTS);
     bool rotationValid = false;
     Pose pose; // the last one read
     startScan();
@@ -54,11 +53,12 @@ static void lidarTask(void* arg) {
             continue;
         }
         if (point.newScan) {
-            if (rotationValid && count > 0) {
+            // No point at all: the lidar is covered, the table isn't empty
+            if (rotationValid && !rotation.empty()) {
                 Point lidar = toTable({0, 0, false}, pose);
-                publishObjects({rotation.data(), count}, lidar, pami.table);
+                publishObjects(rotation, lidar, pami.table);
             }
-            count = 0;
+            rotation.clear();
             rotationValid = true;
         }
         if (point.distance <= MIN_DISTANCE_MM) {
@@ -68,9 +68,8 @@ static void lidarTask(void* arg) {
             rotationValid = false;
             continue;
         }
-        if (count < MAX_ROTATION_POINTS) { // full only if the start of a rotation was lost
-            rotation[count] = toTable(point, pose);
-            count++;
+        if (rotation.size() < MAX_ROTATION_POINTS) { // full only if the start of a rotation was lost
+            rotation.push_back(toTable(point, pose));
         }
     }
 }

@@ -134,10 +134,10 @@ static Labels label(std::vector<Point> points, const Pose& pose, TableState& tab
     table.stones.get(&stones, MAX_AGE);
 
     Labels labels;
-    std::span<Point> left = dropStones(points, stones);
-    labels.obstacles = findObjects(left, lidar);
-    left = dropRobots(left, robotsFromMast(table));
-    labels.opposingPamis = findObjects(left, lidar);
+    dropStones(points, stones);
+    labels.obstacles = findObjects(points, lidar);
+    dropRobots(points, robotsFromMast(table));
+    labels.opposingPamis = findObjects(points, lidar);
     return labels;
 }
 
