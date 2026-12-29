@@ -32,6 +32,12 @@ Goal Role::run(Phase phase, const RobotState& state) {
     return out;
 }
 
+void Role::reset() {
+    goal = {};
+    hasLeft = false;
+    spotOffset = 0;
+}
+
 bool Role::leaveStable(const RobotState& state) {
     if (hasLeft) {
         return true;

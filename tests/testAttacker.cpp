@@ -75,6 +75,18 @@ TEST(Attacker, LeavesTheStableStraight) {
     EXPECT_FLOAT_EQ(goal.pose->x, MOAT.x);
 }
 
+TEST(Attacker, GoesStraightOutAgainAfterAReset) {
+    Attacker attacker;
+    Scene scene(attacker, START, MOAT);
+    scene.runCycles(ATTACK_CYCLES);
+    attacker.reset();
+    scene.state.pose = START;
+    EXPECT_FALSE(attacker.run(Phase::Stable, scene.state).pose.has_value());
+    Goal goal = attacker.run(Phase::Attack, scene.state);
+    EXPECT_TRUE(goal.isDirect);
+    EXPECT_FLOAT_EQ(goal.pose->x, START.x);
+}
+
 TEST(Attacker, WholeAttackEndsOnEachMoat) {
     for (Team team : TEAMS) {
         for (const Pose& blueStart : {START, OTHER_START}) {

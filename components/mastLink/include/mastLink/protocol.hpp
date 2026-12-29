@@ -29,12 +29,13 @@ struct __attribute__((packed, aligned(4))) ReportMessage {
         MessageType type;
         uint8_t pamiId; // 1 to 4
         // 0: the pose isn't in the table frame yet, the mast must not use it.
-        // 1 before the start cord is pulled: it still runs an earlier match, the mast must say to restart this PAMI
+        // 1 before the start cord is pulled: it still runs an earlier match, that the next Start ends
         uint8_t hasStarted;
         Pose pose;
 };
 
-// The answer while the match runs (0 to 100 s) and hasStarted is 0
+// The answer to every report during the first 10 s of the match: after a false start, hasStarted is still 1.
+// Then, until 100 s, only when hasStarted is 0
 struct __attribute__((packed, aligned(4))) StartMessage {
         uint8_t version;
         MessageType type;

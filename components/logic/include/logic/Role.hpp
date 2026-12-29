@@ -31,6 +31,8 @@ class Role {
         virtual ~Role() = default;
         // Rules: no move before the start, no command once finished
         Goal run(Phase phase, const RobotState& state);
+        // Before a new match
+        void reset();
 
     protected:
         virtual void waiting(const RobotState& state) {}

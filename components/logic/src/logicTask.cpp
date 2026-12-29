@@ -24,12 +24,18 @@ constexpr int CORE = 1;
 
 // mm. The defender's goal moves: a path that ends this close to it is still good
 constexpr float GOAL_TOLERANCE = 200;
+// mm. At rest, the ControlBoard answers with the pose we sent. Further, it hasn't taken it yet
+constexpr float START_TOLERANCE = 10;
+
+// Between two start times. Less is the same start signal, that came late: we still stop before 100 s
+constexpr std::chrono::milliseconds NEW_MATCH_GAP{1000};
 
 static Pami* pami;
 static Role* role;
 static const PamiConfig* config;
 
 static std::chrono::steady_clock::time_point startTime;
+static Team team = Team::Blue; // read once, at the start: the mast repeats it during the match
 static int closeCycles = 0; // up while something is close ahead, down while nothing is
 static bool hasSent = false;
 static std::optional<Pose> lastTarget; // last move sent. Empty: a stop
@@ -57,17 +63,26 @@ static std::optional<Pose> driveTo(const Pose& goal) {
 static void updateStart(std::chrono::steady_clock::time_point now) {
     static bool hasRefusedStart = false;
     static bool hasSentPose = false;
-    if (pami->hasStarted) {
-        return;
-    }
     // A Control push holds the SPI bus, so the match waits for the OTA task
     if (!otaFinished()) {
         return;
     }
-    // The mast repeats the start until we take it: an old one comes from a cord pulled by mistake
-    if (!pami->startTime.get(&startTime, MAX_AGE)) {
+    // The mast repeats the start: an old one comes from a cord pulled by mistake
+    std::chrono::steady_clock::time_point mastStart;
+    if (!pami->startTime.get(&mastStart, MAX_AGE)) {
         return;
     }
+    if (pami->hasStarted) {
+        // Earlier than ours counts too: ours came from a signal that was very late
+        if (std::chrono::abs(mastStart - startTime) < NEW_MATCH_GAP) {
+            return;
+        }
+        ESP_LOGW(TAG, "new start signal: the match starts again");
+        pami->hasStarted = false;
+        hasSentPose = false;
+        role->reset();
+    }
+    startTime = mastStart;
     int64_t elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - startTime).count();
     // The cord was pulled over 85 s ago: we rebooted during the attack, and aren't at our start pose any more
     if (matchPhase(true, elapsedMs) != Phase::Stable) {
@@ -77,13 +92,12 @@ static void updateStart(std::chrono::steady_clock::time_point now) {
         }
         return;
     }
-    Team team;
     if (!pami->team.get(&team)) {
         return;
     }
     Pose start = teamPose(config->start, team);
     Pose pose;
-    bool isAtStart = pami->pose.get(&pose, MAX_AGE) && isNear(pose, start);
+    bool isAtStart = pami->pose.get(&pose, MAX_AGE) && std::hypot(pose.x - start.x, pose.y - start.y) < START_TOLERANCE;
     // Until the ControlBoard answers with it: a frame can be lost
     if (!hasSentPose || !isAtStart) {
         hasSentPose = sendPose(start);
@@ -126,8 +140,6 @@ static RobotState readState() {
         state.pose = pose;
     }
 
-    Team team = Team::Blue;
-    pami->team.get(&team);
     state.start = teamPose(config->start, team);
     state.post = teamPose(config->post, team);
 
