@@ -415,10 +415,10 @@ TEST(FindObjects, LonePointsAreNoise) {
 // findObjects needs the points in the order they were read
 TEST(Drop, KeepsTheOrder) {
     std::vector<Point> points = {{0, 0}, {500, 0}, {1, 0}, {0, 700}, {2, 0}, {3, 0}};
-    dropStones(points, {{{500, 0}, 0, 100, 100}});
-    dropRobots(points, {{{0, 700}, 100}});
-    ASSERT_EQ(points.size(), 4u);
-    for (size_t i = 0; i < points.size(); i++) {
-        EXPECT_EQ(points[i].x, i);
+    std::span<Point> left = dropStones(points, {{{500, 0}, 0, 100, 100}});
+    left = dropRobots(left, {{{0, 700}, 100}});
+    ASSERT_EQ(left.size(), 4u);
+    for (size_t i = 0; i < left.size(); i++) {
+        EXPECT_EQ(left[i].x, i);
     }
 }

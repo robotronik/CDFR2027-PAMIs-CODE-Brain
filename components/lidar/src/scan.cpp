@@ -46,13 +46,13 @@ Point toTable(const LidarPoint& point, const Pose& pose) {
 }
 
 // For the stones and the robots the mast sees, we use its data, not the lidar's
-void dropStones(std::vector<Point>& points, const std::vector<Stone>& stones) {
+std::span<Point> dropStones(std::span<Point> points, const std::vector<Stone>& stones) {
     for (const Stone& stone : stones) {
         float cosTheta = cosf(stone.theta);
         float sinTheta = sinf(stone.theta);
         float halfLength = stone.length / 2 + STONE_MARGIN;
         float halfWidth = stone.width / 2 + STONE_MARGIN;
-        std::erase_if(points, [&](const Point& point) {
+        auto end = std::remove_if(points.begin(), points.end(), [&](const Point& point) {
             float dx = point.x - stone.center.x;
             float dy = point.y - stone.center.y;
             float along = dx * cosTheta + dy * sinTheta;
@@ -61,17 +61,21 @@ void dropStones(std::vector<Point>& points, const std::vector<Stone>& stones) {
             bool insideWidth = fabsf(across) <= halfWidth;
             return insideLength && insideWidth;
         });
+        points = {points.begin(), end};
     }
+    return points;
 }
 
-void dropRobots(std::vector<Point>& points, const std::vector<Robot>& robots) {
+std::span<Point> dropRobots(std::span<Point> points, const std::vector<Robot>& robots) {
     for (const Robot& robot : robots) {
         float halfDiagonal = robot.length * (float)M_SQRT2 / 2;
         float radius = halfDiagonal + ROBOT_MARGIN;
-        std::erase_if(points, [&](const Point& point) {
+        auto end = std::remove_if(points.begin(), points.end(), [&](const Point& point) {
             return std::hypot(point.x - robot.center.x, point.y - robot.center.y) <= radius;
         });
+        points = {points.begin(), end};
     }
+    return points;
 }
 
 // glob is not empty
@@ -96,7 +100,7 @@ static inline bool isNewGlob(const Point& last, const Point& point) {
     return !isAwayFromTableBorders(point) || std::hypot(point.x - last.x, point.y - last.y) > GLOB_POINT_DISTANCE;
 }
 
-std::vector<Robot> findObjects(const std::vector<Point>& points, const Point& lidarPosition) {
+std::vector<Robot> findObjects(std::span<const Point> points, const Point& lidarPosition) {
     std::vector<Robot> objects;
     if (points.empty()) {
         return objects;
