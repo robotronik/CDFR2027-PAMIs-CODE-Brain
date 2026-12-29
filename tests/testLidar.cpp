@@ -412,6 +412,13 @@ TEST(FindObjects, LonePointsAreNoise) {
     EXPECT_EQ(findObjects(std::vector<Point>{{300, 0}, {300, -4}, {300, -8}}, {0, 0}).size(), 1u);
 }
 
+TEST(FindObjects, PointsAllAroundTheLidar) {
+    std::vector<Robot> found = findObjects(std::vector<Point>{{65, 0}, {0, 65}, {-65, 0}, {0, -65}}, {0, 0});
+    ASSERT_EQ(found.size(), 1u);
+    EXPECT_TRUE(std::isfinite(found[0].center.x));
+    EXPECT_TRUE(std::isfinite(found[0].center.y));
+}
+
 // findObjects needs the points in the order they were read
 TEST(Drop, KeepsTheOrder) {
     std::vector<Point> points = {{0, 0}, {500, 0}, {1, 0}, {0, 700}, {2, 0}, {3, 0}};

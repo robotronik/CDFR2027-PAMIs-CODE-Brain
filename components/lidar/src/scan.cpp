@@ -90,9 +90,9 @@ static Robot calculateRobotFromGlob(const std::vector<Point>& glob, const Point&
     float length = std::hypot(glob.back().x - glob.front().x, glob.back().y - glob.front().y);
 
     // The center of a square is half its seen length behind its closest point, whatever its angle
-    float ratio = (closest + length / 2) / std::hypot(mean.x - lidarPosition.x, mean.y - lidarPosition.y);
-    Point center = {lidarPosition.x + ratio * (mean.x - lidarPosition.x),
-                    lidarPosition.y + ratio * (mean.y - lidarPosition.y)};
+    float direction = std::atan2(mean.y - lidarPosition.y, mean.x - lidarPosition.x);
+    float distance = closest + length / 2;
+    Point center = {lidarPosition.x + distance * std::cos(direction), lidarPosition.y + distance * std::sin(direction)};
     return {center, length};
 }
 
