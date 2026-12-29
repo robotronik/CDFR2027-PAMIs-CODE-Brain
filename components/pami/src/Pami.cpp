@@ -29,8 +29,9 @@ std::vector<Robot> opposingPamis(TableState& table) {
     // Older, ours have driven away from where the mast saw them, and would be taken for opposing ones
     static constexpr std::chrono::milliseconds MAX_ALLY_AGE{200};
     std::vector<Robot> allies;
+    bool knowsWhereOursAre = table.allies.pamis.get(&allies, MAX_ALLY_AGE);
     std::vector<Robot> pamis;
-    if (!table.allies.pamis.get(&allies, MAX_ALLY_AGE) || !table.opponents.pamis.get(&pamis, MAX_AGE)) {
+    if (!knowsWhereOursAre || !table.opponents.pamis.get(&pamis, MAX_AGE)) {
         return {};
     }
     // The mast is late: the lidar sees a fast robot ahead of where the mast puts it
@@ -52,16 +53,16 @@ void dropAttackedPami(std::vector<Robot>& robots, Pami& pami) {
     }
     // A PAMI's diagonal is 247 mm. Longer, it is a main robot, maybe touching the PAMI: it must stay an obstacle
     static constexpr float MAX_PAMI_LENGTH = 250; // mm
-    size_t closestIndex = 0;
+    int closestIndex = -1; // none
     float closestDistance = PAMI_LENGTH;
-    for (size_t i = 0; i < robots.size(); i++) {
+    for (int i = 0; i < (int)robots.size(); i++) {
         float distance = std::hypot(robots[i].center.x - attackedPami.x, robots[i].center.y - attackedPami.y);
         if (robots[i].length < MAX_PAMI_LENGTH && distance < closestDistance) {
             closestIndex = i;
             closestDistance = distance;
         }
     }
-    if (closestDistance < PAMI_LENGTH) {
+    if (closestIndex >= 0) {
         robots.erase(robots.begin() + closestIndex);
     }
 }

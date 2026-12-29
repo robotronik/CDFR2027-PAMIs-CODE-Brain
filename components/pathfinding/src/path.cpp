@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <queue>
 
 constexpr float TILE_SIZE = 40.0f; // mm
@@ -26,6 +27,10 @@ static_assert(GRID_LINES <= 256 && GRID_COLUMNS <= 256);
 struct Tile {
         TileIndexes indexes;
         float total; // cost so far + heuristic
+
+        bool operator>(const Tile& other) const {
+            return total > other.total;
+        }
 };
 
 using Grid = std::array<std::array<uint8_t, GRID_COLUMNS>, GRID_LINES>;
@@ -163,10 +168,6 @@ static void fillGrid(Grid& grid, const std::vector<Stone>& stones, const std::ve
     }
 }
 
-static inline bool compare(const Tile& tile1, const Tile& tile2) {
-    return tile1.total > tile2.total;
-}
-
 // In tiles, like the A* costs. Strict like A*: a line that cuts a blocked tile's corner is blocked (INFINITY).
 static float lineCost(const Grid& grid, const Pose& from, const Pose& to) {
     float dx = to.x - from.x;
@@ -261,7 +262,7 @@ static std::vector<Pose> computePath(const Grid& grid, const Pose& pose, const P
         line.fill(INFINITY);
     }
 
-    std::priority_queue<Tile, std::vector<Tile>, decltype(&compare)> toExplore(compare);
+    std::priority_queue<Tile, std::vector<Tile>, std::greater<Tile>> toExplore;
     costs[startTile.line][startTile.column] = 0.0f;
     toExplore.push({startTile, 0.0f});
 
