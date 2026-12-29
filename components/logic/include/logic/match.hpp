@@ -17,7 +17,7 @@ enum class Phase {
 
 // 2027 rules, from the start signal
 constexpr int64_t ATTACK_START_MS = 85000;
-// The hard stop at 100 s is a hardware timer; this is its software backup
+// The match ends at 100 s: we must have stopped by then
 constexpr int64_t STOP_MS = 99000;
 
 // To the closest side. shortcut: placeholder distance, tune it on the table (open question)
