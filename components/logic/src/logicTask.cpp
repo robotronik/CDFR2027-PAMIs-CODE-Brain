@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <string>
 
 #include "controlLink/controlLink.hpp"
 #include "esp_log.h"
@@ -137,14 +136,35 @@ static RobotState readState() {
     return state;
 }
 
-// target: empty for a stop. Returns an empty string if it is safe
-static std::string findDanger(const std::optional<Pose>& target, const RobotState& state) {
+enum class Danger {
+    None,
+    NoPose,
+    NoLidar,
+    ObstacleAhead,
+};
+
+static const char* dangerName(Danger danger) {
+    switch (danger) {
+        case Danger::None:
+            return "none";
+        case Danger::NoPose:
+            return "no pose";
+        case Danger::NoLidar:
+            return "no lidar";
+        case Danger::ObstacleAhead:
+            return "obstacle ahead";
+    }
+    return "?";
+}
+
+// target: empty for a stop
+static Danger findDanger(const std::optional<Pose>& target, const RobotState& state) {
     if (!state.pose) {
-        return "no pose";
+        return Danger::NoPose;
     }
     std::vector<Robot> obstacles;
     if (!pami->table.obstacles.get(&obstacles, MAX_AGE)) {
-        return "no lidar";
+        return Danger::NoLidar;
     }
     dropAttackedPami(obstacles, *pami);
 
@@ -157,20 +177,17 @@ static std::string findDanger(const std::optional<Pose>& target, const RobotStat
     if (isBlocked && closeCycles == PARKED_CYCLES) {
         isBlocked = isLaneBlocked(*state.pose, *target, obstacles, STOP_DISTANCE_MM);
     }
-    if (isBlocked) {
-        return "obstacle ahead";
-    }
-    return "";
+    return isBlocked ? Danger::ObstacleAhead : Danger::None;
 }
 
 static std::optional<Pose> applyEmergencyStop(const std::optional<Pose>& target, const RobotState& state) {
-    static std::string lastDanger;
-    std::string danger = findDanger(target, state);
+    static Danger lastDanger = Danger::None;
+    Danger danger = findDanger(target, state);
     if (danger != lastDanger) {
-        ESP_LOGW(TAG, "emergency stop: %s", danger.empty() ? "ended" : danger.c_str());
+        ESP_LOGW(TAG, "emergency stop: %s", dangerName(danger));
         lastDanger = danger;
     }
-    return danger.empty() ? target : std::nullopt;
+    return danger == Danger::None ? target : std::nullopt;
 }
 
 static inline bool isSameMove(const std::optional<Pose>& a, const std::optional<Pose>& b) {
@@ -208,7 +225,11 @@ static void cycle() {
 
     RobotState state = readState();
     Goal goal = role->run(phase, state);
-    pami->attackedPami.set(goal.attackedPami);
+    if (goal.attackedPami) {
+        pami->attackedPami.set(*goal.attackedPami);
+    } else {
+        pami->attackedPami.clear();
+    }
     std::optional<Pose> target = goal.pose;
     if (goal.pose && !goal.isDirect) {
         target = driveTo(*goal.pose);

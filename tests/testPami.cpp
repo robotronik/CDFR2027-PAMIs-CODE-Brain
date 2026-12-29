@@ -64,7 +64,7 @@ TEST(OpposingPamis, OursAreLeftOut) {
 // The lidar and the logic don't see it at the same place
 TEST(DropAttackedPami, DropsOnlyTheAttackedOne) {
     Pami pami;
-    pami.attackedPami.set({{0, 0}});
+    pami.attackedPami.set({0, 0});
     std::vector<Robot> robots = {
         {{{300, 0}}, PAMI_LENGTH}, {{{30, 30}}, PAMI_LENGTH}, {{{0, -300}}, PAMI_LENGTH}};
     dropAttackedPami(robots, pami);
@@ -76,7 +76,7 @@ TEST(DropAttackedPami, DropsOnlyTheAttackedOne) {
 // The closest one, not the first
 TEST(DropAttackedPami, KeepsTheOneBesideIt) {
     Pami pami;
-    pami.attackedPami.set({{0, 0}});
+    pami.attackedPami.set({0, 0});
     std::vector<Robot> robots = {{{{160, 0}}, 150}, {{{10, 0}}, 150}};
     dropAttackedPami(robots, pami);
     ASSERT_EQ(robots.size(), 1);
@@ -85,7 +85,7 @@ TEST(DropAttackedPami, KeepsTheOneBesideIt) {
 
 TEST(DropAttackedPami, ForgetsAnOldAttack) {
     Pami pami;
-    pami.attackedPami.set({{0, 0}});
+    pami.attackedPami.set({0, 0});
     std::this_thread::sleep_for(MAX_AGE + std::chrono::milliseconds(50));
     std::vector<Robot> robots = {{{{0, 0}}, PAMI_LENGTH}};
     dropAttackedPami(robots, pami);
@@ -95,7 +95,7 @@ TEST(DropAttackedPami, ForgetsAnOldAttack) {
 // They touch: the lidar sees one object
 TEST(DropAttackedPami, KeepsAMainRobotThatTouchesIt) {
     Pami pami;
-    pami.attackedPami.set({{0, 0}});
+    pami.attackedPami.set({0, 0});
     std::vector<Robot> robots = {{{{160, 0}}, MAIN_ROBOT_LENGTH}};
     dropAttackedPami(robots, pami);
     EXPECT_EQ(robots.size(), 1);
@@ -104,8 +104,8 @@ TEST(DropAttackedPami, KeepsAMainRobotThatTouchesIt) {
 // Once given up, it is an obstacle again at once
 TEST(DropAttackedPami, KeepsTheOneNoLongerAttacked) {
     Pami pami;
-    pami.attackedPami.set({{0, 0}});
-    pami.attackedPami.set(std::nullopt);
+    pami.attackedPami.set({0, 0});
+    pami.attackedPami.clear();
     std::vector<Robot> robots = {{{{0, 0}}, PAMI_LENGTH}};
     dropAttackedPami(robots, pami);
     EXPECT_EQ(robots.size(), 1);

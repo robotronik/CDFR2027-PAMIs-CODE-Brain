@@ -4,7 +4,6 @@
 
 #include <atomic>
 #include <chrono>
-#include <optional>
 #include <vector>
 
 #include "pami/Shared.hpp"
@@ -79,7 +78,7 @@ struct Pami {
         // Set by the logic once pose is the start pose, in the table frame
         std::atomic<bool> hasStarted{false};
         Shared<Pose> goal;              // logic
-        Shared<std::optional<Point>> attackedPami; // logic: the PAMI the defender attacks
+        Shared<Point> attackedPami;     // logic: the PAMI the defender attacks
         Shared<std::vector<Pose>> path; // pathfinding. Its last point is the goal it was planned for
 };
 

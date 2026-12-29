@@ -10,7 +10,7 @@
 // Over UDP: the PAMI sends a Report every 100 ms. The mast answers each one at once with a Start or a Table, from the
 // port and address the Report was sent to. The PAMI only waits 50 ms, Wi-Fi included: a later answer is dropped.
 // The structs are sent as they are: little-endian, like the ESP32-S3 and x86. A Pose is x, y, theta and a Point x, y,
-// in floats, mm and rad.
+// in floats, mm and rad. aligned(4): with packed alone, GCC warns about the pointers to their arrays.
 // Table frame: origin at the center, x across the 2000 mm width, y along the 3000 mm length, blue at positive y.
 // Angles are counter-clockwise from x, seen from above.
 
@@ -24,7 +24,7 @@ enum class MessageType : uint8_t {
 };
 
 // Not sent without a recent pose from the ControlBoard
-struct ReportMessage {
+struct __attribute__((packed, aligned(4))) ReportMessage {
         uint8_t version;
         MessageType type;
         uint8_t pamiId; // 1 to 4
@@ -35,7 +35,7 @@ struct ReportMessage {
 };
 
 // The answer while the match runs (0 to 100 s) and hasStarted is 0
-struct StartMessage {
+struct __attribute__((packed, aligned(4))) StartMessage {
         uint8_t version;
         MessageType type;
         Team team; // 1 blue, 2 yellow
@@ -44,7 +44,7 @@ struct StartMessage {
 };
 
 // What a stone takes on the table. A pile is one entry
-struct StoneMessage {
+struct __attribute__((packed, aligned(4))) StoneMessage {
         Pose pose;    // its center, theta along its long side (along any side if it stands)
         float length; // the long side
         float width;
@@ -56,7 +56,7 @@ constexpr int MAX_STONES = 30;
 
 // Every other answer. Only what the mast knew less than 500 ms ago; what is after each count is ignored.
 // An empty table means that nothing is there: without a recent image or our team colour, the mast doesn't answer.
-struct TableMessage {
+struct __attribute__((packed, aligned(4))) TableMessage {
         uint8_t version;
         MessageType type;
         uint8_t allyMainRobotCount;
@@ -70,7 +70,6 @@ struct TableMessage {
         StoneMessage stones[MAX_STONES];
 };
 
-// No padding
 static_assert(sizeof(ReportMessage) == 16);
 static_assert(sizeof(StartMessage) == 8);
 static_assert(sizeof(TableMessage) == 648);

@@ -46,8 +46,8 @@ std::vector<Robot> opposingPamis(TableState& table) {
 
 // The defender goes right up to the PAMI it attacks: the path and the emergency stop must not treat it as an obstacle
 void dropAttackedPami(std::vector<Robot>& robots, Pami& pami) {
-    std::optional<Point> attackedPami;
-    if (!pami.attackedPami.get(&attackedPami, MAX_AGE) || !attackedPami) {
+    Point attackedPami;
+    if (!pami.attackedPami.get(&attackedPami, MAX_AGE)) {
         return;
     }
     // A PAMI's diagonal is 247 mm. Longer, it is a main robot, maybe touching the PAMI: it must stay an obstacle
@@ -55,7 +55,7 @@ void dropAttackedPami(std::vector<Robot>& robots, Pami& pami) {
     size_t closestIndex = 0;
     float closestDistance = PAMI_LENGTH;
     for (size_t i = 0; i < robots.size(); i++) {
-        float distance = std::hypot(robots[i].center.x - attackedPami->x, robots[i].center.y - attackedPami->y);
+        float distance = std::hypot(robots[i].center.x - attackedPami.x, robots[i].center.y - attackedPami.y);
         if (robots[i].length < MAX_PAMI_LENGTH && distance < closestDistance) {
             closestIndex = i;
             closestDistance = distance;
