@@ -142,7 +142,7 @@ static std::string findDanger(const std::optional<Pose>& target, const RobotStat
     if (!state.pose) {
         return "no pose";
     }
-    std::vector<Square> obstacles;
+    std::vector<Robot> obstacles;
     if (!pami->table.obstacles.get(&obstacles, MAX_AGE)) {
         return "no lidar";
     }

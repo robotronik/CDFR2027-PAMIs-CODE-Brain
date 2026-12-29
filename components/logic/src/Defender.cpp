@@ -12,19 +12,19 @@ static constexpr float BODY_GAP_MM = 50;
 // Reaches the middle of our two side moats, 710 mm from the post
 static constexpr float GUARD_RADIUS_MM = 800;
 
-// Beside a main robot parked on the post
-static constexpr float SPOT_STEP_MM = 450;
+// How far beside its post it waits when a robot is parked there. Enough for a main robot
+static constexpr float SIDE_STEP_MM = 450;
 static constexpr int LOST_CYCLES = 50; // 1 s: the lidar can lose it for a moment
 
-static inline float distanceTo(const Pose& pose, const Square& object) {
+static inline float distanceTo(const Pose& pose, const Robot& object) {
     return std::hypot(object.center.x - pose.x, object.center.y - pose.y);
 }
 
 // The closest one among those near the post, nullptr if there is none.
 // In the other half, it would get in the way of our attackers
-static const Square* findPrey(const Pose& pose, const RobotState& state) {
-    const Square* prey = nullptr;
-    for (const Square& pami : state.opposingPamis) {
+static const Robot* findPrey(const Pose& pose, const RobotState& state) {
+    const Robot* prey = nullptr;
+    for (const Robot& pami : state.opposingPamis) {
         bool isInOurHalf = pami.center.y * state.post.y > 0;
         if (!isInOurHalf || distanceTo(state.post, pami) > GUARD_RADIUS_MM) {
             continue;
@@ -47,11 +47,11 @@ void Defender::attack(const RobotState& state) {
     if (!leaveStable(state)) {
         return;
     }
-    const Square* prey = state.pose ? findPrey(*state.pose, state) : nullptr;
+    const Robot* prey = state.pose ? findPrey(*state.pose, state) : nullptr;
     if (prey == nullptr) {
         lostCycles++;
         if (!goal.attackedPami || lostCycles > LOST_CYCLES) {
-            goal.pose = freeSpot(state, SPOT_STEP_MM);
+            goal.pose = freeSpot(state, SIDE_STEP_MM);
             goal.attackedPami.reset();
             goal.servos[ARM_SERVO] = ARM_FOLDED;
         }

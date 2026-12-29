@@ -47,30 +47,30 @@ bool Role::leaveStable(const RobotState& state) {
     return hasLeft;
 }
 
-static Pose spotAt(const Pose& post, float offset) {
-    return {post.x + offset * std::cos(post.theta), post.y + offset * std::sin(post.theta), post.theta};
+static Pose shiftAlongTheta(const Pose& pose, float distance) {
+    return {pose.x + distance * std::cos(pose.theta), pose.y + distance * std::sin(pose.theta), pose.theta};
 }
 
-static float clearanceAt(const Pose& spot, const std::vector<Square>& robots) {
+static float clearanceAt(const Pose& spot, const std::vector<Robot>& robots) {
     float clearance = INFINITY;
-    for (const Square& robot : robots) {
+    for (const Robot& robot : robots) {
         float distance = std::hypot(robot.center.x - spot.x, robot.center.y - spot.y);
         clearance = std::min(clearance, distance - robot.length / 2);
     }
     return clearance;
 }
 
-Pose Role::freeSpot(const RobotState& state, float stepMm) {
-    float clearance = clearanceAt(spotAt(state.post, spotOffset), state.robots);
+Pose Role::freeSpot(const RobotState& state, float sideStepMm) {
+    float clearance = clearanceAt(shiftAlongTheta(state.post, spotOffset), state.robots);
     if (clearance < SPOT_CLEARANCE_MM) {
         float toBeat = clearance + MIN_GAIN_MM;
-        for (float offset : {0.0f, stepMm, -stepMm}) {
-            float newClearance = clearanceAt(spotAt(state.post, offset), state.robots);
+        for (float offset : {0.0f, sideStepMm, -sideStepMm}) {
+            float newClearance = clearanceAt(shiftAlongTheta(state.post, offset), state.robots);
             if (newClearance > toBeat) {
                 toBeat = newClearance;
                 spotOffset = offset;
             }
         }
     }
-    return spotAt(state.post, spotOffset);
+    return shiftAlongTheta(state.post, spotOffset);
 }

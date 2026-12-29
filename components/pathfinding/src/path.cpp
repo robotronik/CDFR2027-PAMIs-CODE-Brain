@@ -146,7 +146,7 @@ static Grid createBorders() {
     return grid;
 }
 
-static void fillGrid(Grid& grid, const std::vector<Stone>& stones, const std::vector<Square>& robots) {
+static void fillGrid(Grid& grid, const std::vector<Stone>& stones, const std::vector<Robot>& robots) {
     static const Grid borders = createBorders();
     grid = borders;
     for (const Stone& stone : stones) {
@@ -157,7 +157,7 @@ static void fillGrid(Grid& grid, const std::vector<Stone>& stones, const std::ve
             addObjectToGrid(grid, quarry);
         }
     }
-    for (const Square& robot : robots) {
+    for (const Robot& robot : robots) {
         float halfDiagonal = robot.length * (float)M_SQRT2 / 2;
         addObjectToGrid(grid, {robot.center, 0.0f, 0.0f, halfDiagonal});
     }
@@ -318,7 +318,7 @@ static std::vector<Pose> computePath(const Grid& grid, const Pose& pose, const P
 }
 
 std::vector<Pose> planPath(const Pose& pose, const Pose& goal, const std::vector<Stone>& stones,
-                           const std::vector<Square>& robots) {
+                           const std::vector<Robot>& robots) {
     static Grid grid; // static: too big for the stack
     fillGrid(grid, stones, robots);
     return computePath(grid, pose, goal);

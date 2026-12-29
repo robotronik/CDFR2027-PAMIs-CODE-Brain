@@ -22,7 +22,7 @@ TEST(MustStop, OnlyForACloseSideAheadOfTheMove) {
     struct Case {
             const char* name;
             Pose target;
-            std::vector<Square> robots;
+            std::vector<Robot> robots;
             bool stops;
     };
     const Case cases[] = {
@@ -50,7 +50,7 @@ TEST(IsLaneBlocked, OnlyByWhatWeWouldTouch) {
 
 // Leaving the stable, a robot parked past the exit must not keep us in
 TEST(IsLaneBlocked, NotByWhatIsPastTheTarget) {
-    std::vector<Square> robots = {{{300, 0}, PAMI_LENGTH}}; // its side is at 212 mm
+    std::vector<Robot> robots = {{{300, 0}, PAMI_LENGTH}}; // its side is at 212 mm
     EXPECT_FALSE(isLaneBlocked(ORIGIN, {100, 0, 0}, robots, STOP_DISTANCE_MM));
     EXPECT_TRUE(isLaneBlocked(ORIGIN, {130, 0, 0}, robots, STOP_DISTANCE_MM));
 }

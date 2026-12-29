@@ -232,16 +232,16 @@ static float distanceToVisible(const Scan& scan, const Object& object) {
 }
 
 // Where the emergency stop believes the object begins
-static float nearSide(Point lidar, const Square& found) {
+static float nearSide(Point lidar, const Robot& found) {
     return distanceBetween(lidar, found.center) - found.length / 2;
 }
 
-static bool isOn(const Square& found, const Object& object) {
+static bool isOn(const Robot& found, const Object& object) {
     return distanceBetween(found.center, {object.x, object.y}) <= reach(object) + CENTER_TOLERANCE;
 }
 
 // found against a fully visible object
-static bool isAccurate(const Square& found, const Object& object, Point lidar) {
+static bool isAccurate(const Robot& found, const Object& object, Point lidar) {
     float distance = distanceBetween(lidar, {object.x, object.y});
     if (std::fabs(nearSide(lidar, found) - distanceToOutline(lidar, object)) > SIDE_TOLERANCE) {
         return false;
@@ -259,12 +259,12 @@ static bool isAccurate(const Square& found, const Object& object, Point lidar) {
 
 // Exactly one square on each object, accurate, and no other one
 static testing::AssertionResult findsOnly(const std::vector<Object>& objects, const std::vector<Point>& points, Point lidar) {
-    std::vector<Square> found = findObjects(points, lidar);
+    std::vector<Robot> found = findObjects(points, lidar);
     if (found.size() != objects.size()) {
         return testing::AssertionFailure() << found.size() << " objects found instead of " << objects.size();
     }
     for (const Object& object : objects) {
-        auto one = std::find_if(found.begin(), found.end(), [&](const Square& square) { return isOn(square, object); });
+        auto one = std::find_if(found.begin(), found.end(), [&](const Robot& square) { return isOn(square, object); });
         if (one == found.end() || !isAccurate(*one, object, lidar)) {
             return testing::AssertionFailure() << "object at " << object.x << ", " << object.y << " missed or not accurate";
         }
@@ -279,11 +279,11 @@ static inline testing::AssertionResult findsAll(const Scan& scan) {
 // front is accurate. back shows as one or two squares, the closest one at its closest visible side.
 static void expectPartlyHidden(const Pose& lidar, const Object& front, const Object& back) {
     Scan scan = {lidar, {front, back}, 500};
-    std::vector<Square> found = findObjects(measure(scan), position(lidar));
+    std::vector<Robot> found = findObjects(measure(scan), position(lidar));
     int fronts = 0;
     int backs = 0;
     float backSide = INFINITY;
-    for (const Square& one : found) {
+    for (const Robot& one : found) {
         if (isOn(one, front)) {
             EXPECT_TRUE(isAccurate(one, front, position(lidar)));
             fronts++;

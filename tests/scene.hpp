@@ -40,7 +40,7 @@ inline Point pointFor(Team team, const Point& blue) {
 }
 
 // Between our body and the robot's, negative if they touch
-inline float gap(const Pose& ours, const Square& robot) {
+inline float gap(const Pose& ours, const Robot& robot) {
     float distance = std::hypot(robot.center.x - ours.x, robot.center.y - ours.y);
     return distance - robot.length / 2 - PAMI_RADIUS;
 }
@@ -49,7 +49,7 @@ inline float distanceBetween(const Pose& a, const Pose& b) {
     return std::hypot(a.x - b.x, a.y - b.y);
 }
 
-inline Square noisy(const Square& robot) {
+inline Robot noisy(const Robot& robot) {
     static std::mt19937 generator(2027);
     std::uniform_real_distribution<float> angles(-PI, PI);
     std::uniform_real_distribution<float> errors(0, NOISE);
@@ -77,7 +77,7 @@ struct Scene {
             state.post = post;
         }
 
-        void seeOpponents(const std::vector<Square>& opponents) {
+        void seeOpponents(const std::vector<Robot>& opponents) {
             state.robots = opponents;
             state.opposingPamis = opponents;
         }

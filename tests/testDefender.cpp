@@ -12,12 +12,12 @@ static const Pose POST = {0, 200, -PI / 2};
 // From the post, clearly near it
 static const Point NEAR_POST[] = {{300, 0}, {-300, 0}, {0, 0}, {0, 250}, {700, 0}, {200, -150}, {-200, 150}};
 
-static inline Square opponentAt(float x, float y, float length = PAMI_LENGTH) {
+static inline Robot opponentAt(float x, float y, float length = PAMI_LENGTH) {
     return {{{x, y}}, length};
 }
 
 // noise: 0, or how wrong the position we were given can be
-static void expectHolds(const Goal& goal, const Square& opponent, float noise) {
+static void expectHolds(const Goal& goal, const Robot& opponent, float noise) {
     ASSERT_TRUE(goal.pose.has_value());
     EXPECT_GT(gap(*goal.pose, opponent), 0);
     EXPECT_LT(gap(*goal.pose, opponent), MAX_HOLD_GAP + noise);
@@ -84,7 +84,7 @@ TEST(Defender, WaitsBesideARobotParkedOnItsPost) {
     for (Team team : TEAMS) {
         Defender defender;
         Pose post = poseFor(team, POST);
-        Square mainRobot = {{{post.x, post.y}}, MAIN_ROBOT_LENGTH};
+        Robot mainRobot = {{{post.x, post.y}}, MAIN_ROBOT_LENGTH};
         Scene scene(defender, poseFor(team, START), post);
         scene.state.robots = {mainRobot}; // not to attack
         Goal goal = scene.runCycles(ATTACK_CYCLES);
@@ -104,7 +104,7 @@ TEST(Defender, HoldsItsArmAgainstAnOpponentNearItsPost) {
                 Scene scene(defender, poseFor(team, START), poseFor(team, POST));
                 scene.runCycles(ATTACK_CYCLES / 2);
                 Point center = pointFor(team, {POST.x + offset.x, POST.y + offset.y});
-                Square opponent = {{center}, length};
+                Robot opponent = {{center}, length};
                 scene.seeOpponents({opponent});
                 SCOPED_TRACE(testing::Message() << "offset " << offset.x << " " << offset.y << ", length " << length);
                 expectHolds(scene.runCycles(2 * CYCLES_PER_SECOND), opponent, 0);
@@ -117,7 +117,7 @@ TEST(Defender, FollowsAnOpponentThatMoves) {
     Defender defender;
     Scene scene(defender, START, POST);
     scene.runCycles(ATTACK_CYCLES / 2);
-    Square opponent = opponentAt(-200, 100);
+    Robot opponent = opponentAt(-200, 100);
     for (int cycle = 0; cycle < 80; cycle++) {
         opponent.center.x += 5;
         scene.seeOpponents({opponent});
@@ -132,7 +132,7 @@ TEST(Defender, IsNotLuredAwayFromItsPost) {
     Defender defender;
     Scene scene(defender, START, POST);
     scene.runCycles(ATTACK_CYCLES / 2);
-    Square opponent = opponentAt(0, 50);
+    Robot opponent = opponentAt(0, 50);
     scene.seeOpponents({opponent});
     scene.runCycles(CYCLES_PER_SECOND);
     while (opponent.center.y > -1000) {
@@ -146,7 +146,7 @@ TEST(Defender, IsNotLuredAwayFromItsPost) {
 TEST(Defender, TakesTheNearOneAmongSeveral) {
     Defender defender;
     Scene scene(defender, START, POST);
-    Square near = opponentAt(250, 150);
+    Robot near = opponentAt(250, 150);
     scene.seeOpponents({opponentAt(0, -1000), near, opponentAt(600, 400)});
     expectHolds(scene.runCycles(ATTACK_CYCLES), near, 0);
 }
@@ -155,8 +155,8 @@ TEST(Defender, NoiseDoesntMakeItSwitchBetweenTwoOpponents) {
     Defender defender;
     Scene scene(defender, START, POST);
     scene.runCycles(ATTACK_CYCLES / 2);
-    Square left = opponentAt(-280, 200);
-    Square right = opponentAt(280, 200);
+    Robot left = opponentAt(-280, 200);
+    Robot right = opponentAt(280, 200);
     int switches = 0;
     bool wasLeft = false;
     for (int rotation = 0; rotation < 100; rotation++) {
@@ -175,7 +175,7 @@ TEST(Defender, NoiseDoesntMakeItSwitchBetweenTwoOpponents) {
 TEST(Defender, NoisyOpponentIsNeverTouched) {
     Defender defender;
     Scene scene(defender, START, POST);
-    Square opponent = opponentAt(200, 100);
+    Robot opponent = opponentAt(200, 100);
     for (int rotation = 0; rotation < ATTACK_CYCLES / CYCLES_PER_ROTATION; rotation++) {
         scene.seeOpponents({noisy(opponent)});
         Goal goal = scene.runCycles(CYCLES_PER_ROTATION);
@@ -190,7 +190,7 @@ TEST(Defender, KeepsHoldingAnOpponentThatFlickers) {
     for (int rotations : {1, 2}) {
         Defender defender;
         Scene scene(defender, START, POST);
-        Square opponent = opponentAt(200, 100);
+        Robot opponent = opponentAt(200, 100);
         scene.seeOpponents({opponent});
         scene.runCycles(ATTACK_CYCLES / 2);
         for (int flicker = 0; flicker < 5; flicker++) {
@@ -224,7 +224,7 @@ TEST(Defender, AttacksNobodyWithoutTheMast) {
 TEST(Defender, PoseLostWhileItHolds) {
     Defender defender;
     Scene scene(defender, START, POST);
-    Square opponent = opponentAt(200, 100);
+    Robot opponent = opponentAt(200, 100);
     scene.seeOpponents({opponent});
     scene.runCycles(ATTACK_CYCLES / 2);
     Pose pose = *scene.state.pose;
@@ -246,7 +246,7 @@ TEST(Defender, WholeAttackEndsWithTheArmOnTheOpponent) {
         Pose left = {start.x - NEIGHBOUR_OFFSET, start.y, 0};
         Pose right = {start.x + NEIGHBOUR_OFFSET, start.y, 0};
         Point blueOpponent = {250, -1400};
-        Square opponent;
+        Robot opponent;
         Goal goal;
 
         scene.runCycle(Phase::Waiting);

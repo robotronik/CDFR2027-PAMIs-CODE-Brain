@@ -23,7 +23,7 @@ static void pathfindingTask(void* arg) {
         if (pami.goal.get(&goal) && pami.pose.get(&pose, MAX_AGE)) {
             std::vector<Stone> stones;
             pami.table.stones.get(&stones); // no age limit: a stone stays where it was
-            std::vector<Square> robots = knownRobots(pami.table);
+            std::vector<Robot> robots = knownRobots(pami.table);
             dropAttackedPami(robots, pami);
             std::vector<Pose> path = planPath(pose, goal, stones, robots);
             pami.path.set(path);

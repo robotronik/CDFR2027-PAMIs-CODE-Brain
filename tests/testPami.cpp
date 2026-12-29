@@ -10,11 +10,11 @@ TEST(KnownRobots, GathersTheFourLists) {
     table.allies.mainRobots.set({{{{3, 0}}, MAIN_ROBOT_LENGTH}});
     table.opponents.mainRobots.set({{{{4, 0}}, MAIN_ROBOT_LENGTH}});
     table.opponents.pamis.set({{{{5, 0}}, PAMI_LENGTH}});
-    std::vector<Square> robots = knownRobots(table);
+    std::vector<Robot> robots = knownRobots(table);
     ASSERT_EQ(robots.size(), 5);
     for (int x = 1; x <= 5; x++) {
         int found = 0;
-        for (const Square& robot : robots) {
+        for (const Robot& robot : robots) {
             found += robot.center.x == x;
         }
         EXPECT_EQ(found, 1) << x;
@@ -56,7 +56,7 @@ TEST(OpposingPamis, OursAreLeftOut) {
     TableState table;
     table.allies.pamis.set({{{{0, 0}}, PAMI_LENGTH}});
     table.opponents.pamis.set({{{{200, 0}}, 60}, {{{400, 0}}, PAMI_LENGTH}});
-    std::vector<Square> pamis = opposingPamis(table);
+    std::vector<Robot> pamis = opposingPamis(table);
     ASSERT_EQ(pamis.size(), 1);
     EXPECT_FLOAT_EQ(pamis[0].center.x, 400);
 }
@@ -65,7 +65,7 @@ TEST(OpposingPamis, OursAreLeftOut) {
 TEST(DropAttackedPami, DropsOnlyTheAttackedOne) {
     Pami pami;
     pami.attackedPami.set({{0, 0}});
-    std::vector<Square> robots = {
+    std::vector<Robot> robots = {
         {{{300, 0}}, PAMI_LENGTH}, {{{30, 30}}, PAMI_LENGTH}, {{{0, -300}}, PAMI_LENGTH}};
     dropAttackedPami(robots, pami);
     ASSERT_EQ(robots.size(), 2);
@@ -77,7 +77,7 @@ TEST(DropAttackedPami, DropsOnlyTheAttackedOne) {
 TEST(DropAttackedPami, KeepsTheOneBesideIt) {
     Pami pami;
     pami.attackedPami.set({{0, 0}});
-    std::vector<Square> robots = {{{{160, 0}}, 150}, {{{10, 0}}, 150}};
+    std::vector<Robot> robots = {{{{160, 0}}, 150}, {{{10, 0}}, 150}};
     dropAttackedPami(robots, pami);
     ASSERT_EQ(robots.size(), 1);
     EXPECT_FLOAT_EQ(robots[0].center.x, 160);
@@ -87,7 +87,7 @@ TEST(DropAttackedPami, ForgetsAnOldAttack) {
     Pami pami;
     pami.attackedPami.set({{0, 0}});
     std::this_thread::sleep_for(MAX_AGE + std::chrono::milliseconds(50));
-    std::vector<Square> robots = {{{{0, 0}}, PAMI_LENGTH}};
+    std::vector<Robot> robots = {{{{0, 0}}, PAMI_LENGTH}};
     dropAttackedPami(robots, pami);
     EXPECT_EQ(robots.size(), 1);
 }
@@ -96,7 +96,7 @@ TEST(DropAttackedPami, ForgetsAnOldAttack) {
 TEST(DropAttackedPami, KeepsAMainRobotThatTouchesIt) {
     Pami pami;
     pami.attackedPami.set({{0, 0}});
-    std::vector<Square> robots = {{{{160, 0}}, MAIN_ROBOT_LENGTH}};
+    std::vector<Robot> robots = {{{{160, 0}}, MAIN_ROBOT_LENGTH}};
     dropAttackedPami(robots, pami);
     EXPECT_EQ(robots.size(), 1);
 }
@@ -106,7 +106,7 @@ TEST(DropAttackedPami, KeepsTheOneNoLongerAttacked) {
     Pami pami;
     pami.attackedPami.set({{0, 0}});
     pami.attackedPami.set(std::nullopt);
-    std::vector<Square> robots = {{{{0, 0}}, PAMI_LENGTH}};
+    std::vector<Robot> robots = {{{{0, 0}}, PAMI_LENGTH}};
     dropAttackedPami(robots, pami);
     EXPECT_EQ(robots.size(), 1);
 }

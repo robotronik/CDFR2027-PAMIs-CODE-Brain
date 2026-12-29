@@ -74,7 +74,7 @@ TEST(Path, GoesAroundACostlyArea) {
 // The straight line would pass 30 mm from the robot
 TEST(Path, KeepsAwayWhenThereIsRoom) {
     static constexpr float RADIUS = 100;
-    std::vector<Square> robots = {{{{0, 0}}, RADIUS * (float)M_SQRT2}};
+    std::vector<Robot> robots = {{{{0, 0}}, RADIUS * (float)M_SQRT2}};
     std::vector<Stone> elsewhere = {{{{700, -700}}, 0, 320, 110}};
     Pose from = {200, -600, 0};
     std::vector<Pose> path = planPath(from, {200, 600, 0}, elsewhere, robots);

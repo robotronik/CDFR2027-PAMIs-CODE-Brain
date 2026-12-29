@@ -15,8 +15,8 @@ struct RobotState {
         // From PAMI_CONFIGS, for our team
         Pose start;
         Pose post;
-        std::vector<Square> robots;        // all the others
-        std::vector<Square> opposingPamis; // empty without the mast
+        std::vector<Robot> robots;        // all the others
+        std::vector<Robot> opposingPamis; // empty without the mast
 };
 
 struct Goal {
@@ -40,8 +40,8 @@ class Role {
 
         // Sets the goal straight ahead, the neighbour is 1 cm away. True once out
         bool leaveStable(const RobotState& state);
-        // The post, or stepMm beside it along its theta if a robot is there
-        Pose freeSpot(const RobotState& state, float stepMm);
+        // The post, or sideStepMm beside it along its theta if a robot is there
+        Pose freeSpot(const RobotState& state, float sideStepMm);
 
         Goal goal; // kept across cycles
 

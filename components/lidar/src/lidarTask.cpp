@@ -17,24 +17,24 @@ static constexpr float MIN_DISTANCE_MM = 60.0f;
 // The C1 measures 5000 points/s and turns at 8 Hz at the slowest: 625, plus a margin
 static constexpr size_t MAX_ROTATION_POINTS = 700;
 
-static inline void logObjects(const std::vector<Square>& objects) {
+static inline void logObjects(const std::vector<Robot>& objects) {
     ESP_LOGD(TAG, "%u objects", (unsigned)objects.size());
-    for (const Square& object : objects) {
+    for (const Robot& object : objects) {
         ESP_LOGD(TAG, "object at x %.0f mm y %.0f mm, %.0f mm long", object.center.x, object.center.y, object.length);
     }
 }
 
 // The points on what the mast knows are dropped: the rest is opposing PAMIs
-static void publishObjects(std::vector<Point>& points, const Point& lidar, TableState& table) {
+static void publishObjects(std::vector<Point>& points, const Point& lidarPosition, TableState& table) {
     std::vector<Stone> stones;
     table.stones.get(&stones); // no age limit, like the path that avoids them: else, without the mast, each one is a robot
     dropStones(points, stones);
-    std::vector<Square> obstacles = findObjects(points, lidar);
+    std::vector<Robot> obstacles = findObjects(points, lidarPosition);
     table.obstacles.set(obstacles);
     logObjects(obstacles);
 
     dropRobots(points, robotsFromMast(table));
-    table.opponents.pamis.set(findObjects(points, lidar));
+    table.opponents.pamis.set(findObjects(points, lidarPosition));
 }
 
 static void lidarTask(void* arg) {
@@ -42,7 +42,7 @@ static void lidarTask(void* arg) {
     std::vector<Point> rotation;
     rotation.reserve(MAX_ROTATION_POINTS);
     bool rotationValid = false;
-    Pose pose; // the last one read
+    Pose lastPose;
     startScan();
     while (true) {
         LidarPoint point;
@@ -53,8 +53,8 @@ static void lidarTask(void* arg) {
         }
         if (point.newScan) {
             if (rotationValid && !rotation.empty()) {
-                Point lidar = toTable({0, 0, false}, pose);
-                publishObjects(rotation, lidar, pami.table);
+                Point lidarPosition = toTable({0, 0, false}, lastPose);
+                publishObjects(rotation, lidarPosition, pami.table);
             }
             rotation.clear();
             rotationValid = true;
@@ -62,12 +62,12 @@ static void lidarTask(void* arg) {
         if (point.distance <= MIN_DISTANCE_MM) {
             continue;
         }
-        if (!pami.pose.get(&pose, MAX_AGE)) {
+        if (!pami.pose.get(&lastPose, MAX_AGE)) {
             rotationValid = false;
             continue;
         }
         if (rotation.size() < MAX_ROTATION_POINTS) { // full only if the start of a rotation was lost
-            rotation.push_back(toTable(point, pose));
+            rotation.push_back(toTable(point, lastPose));
         }
     }
 }

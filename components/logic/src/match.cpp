@@ -30,10 +30,10 @@ const char* phaseName(Phase phase) {
     return "?";
 }
 
-bool mustStop(const Pose& pose, const Pose& target, const std::vector<Square>& obstacles, float stopDistanceMm) {
+bool mustStop(const Pose& pose, const Pose& target, const std::vector<Robot>& obstacles, float stopDistanceMm) {
     float moveX = target.x - pose.x;
     float moveY = target.y - pose.y;
-    for (const Square& obstacle : obstacles) {
+    for (const Robot& obstacle : obstacles) {
         float dx = obstacle.center.x - pose.x;
         float dy = obstacle.center.y - pose.y;
         bool isClose = std::hypot(dx, dy) - obstacle.length / 2 < stopDistanceMm;
@@ -45,11 +45,11 @@ bool mustStop(const Pose& pose, const Pose& target, const std::vector<Square>& o
     return false;
 }
 
-bool isLaneBlocked(const Pose& pose, const Pose& target, const std::vector<Square>& obstacles, float stopDistanceMm) {
+bool isLaneBlocked(const Pose& pose, const Pose& target, const std::vector<Robot>& obstacles, float stopDistanceMm) {
     float moveX = target.x - pose.x;
     float moveY = target.y - pose.y;
-    std::vector<Square> inLane;
-    for (const Square& obstacle : obstacles) {
+    std::vector<Robot> inLane;
+    for (const Robot& obstacle : obstacles) {
         float dx = obstacle.center.x - pose.x;
         float dy = obstacle.center.y - pose.y;
         float aside = std::fabs(dx * moveY - dy * moveX) / std::hypot(moveX, moveY);

@@ -82,7 +82,7 @@ TEST(Strategy, NobodyTouchesWhileLeavingTheStables) {
 TEST(Strategy, DefenderAttacksAnOpponentOnEachOfOurMoats) {
     const PamiConfig& config = defenderConfig();
     for (const Pose& moat : OPPOSING_MOATS) {
-        Square opponent = {{{moat.x, -moat.y}}, PAMI_LENGTH};
+        Robot opponent = {{{moat.x, -moat.y}}, PAMI_LENGTH};
         Defender defender;
         Scene scene(defender, config.start, config.post);
         scene.seeOpponents({opponent});

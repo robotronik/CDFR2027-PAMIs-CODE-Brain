@@ -27,8 +27,8 @@ struct GameObject {
         Point center;
 };
 
-// What the lidar sees is taken for a square
-struct Square : GameObject {
+// Taken for a square. All the lidar sees but the stones is taken for a robot
+struct Robot : GameObject {
         float length; // mm, what is seen of it
 };
 
@@ -49,15 +49,15 @@ constexpr float TABLE_HALF_LENGTH = 1500.0f; // y, mm
 
 struct TableState {
         struct {
-                Shared<std::vector<Square>> pamis;      // mastLink
-                Shared<std::vector<Square>> mainRobots; // mastLink
+                Shared<std::vector<Robot>> pamis;      // mastLink
+                Shared<std::vector<Robot>> mainRobots; // mastLink
         } allies;
         struct {
-                Shared<std::vector<Square>> pamis;      // lidar: what it sees that the mast doesn't know
-                Shared<std::vector<Square>> mainRobots; // mastLink
+                Shared<std::vector<Robot>> pamis;      // lidar: what it sees that the mast doesn't know
+                Shared<std::vector<Robot>> mainRobots; // mastLink
         } opponents;
-        Shared<std::vector<Stone>> stones;     // mastLink
-        Shared<std::vector<Square>> obstacles; // lidar: all it sees but the stones, for the emergency stop
+        Shared<std::vector<Stone>> stones;    // mastLink
+        Shared<std::vector<Robot>> obstacles; // lidar: all it sees but the stones, for the emergency stop
 };
 
 enum class Team : uint8_t {
@@ -83,7 +83,7 @@ struct Pami {
         Shared<std::vector<Pose>> path; // pathfinding. Its last point is the goal it was planned for
 };
 
-std::vector<Square> robotsFromMast(TableState& table);
-std::vector<Square> knownRobots(TableState& table);
-std::vector<Square> opposingPamis(TableState& table);
-void dropAttackedPami(std::vector<Square>& robots, Pami& pami);
+std::vector<Robot> robotsFromMast(TableState& table);
+std::vector<Robot> knownRobots(TableState& table);
+std::vector<Robot> opposingPamis(TableState& table);
+void dropAttackedPami(std::vector<Robot>& robots, Pami& pami);

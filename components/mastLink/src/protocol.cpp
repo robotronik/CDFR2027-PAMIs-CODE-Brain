@@ -32,15 +32,15 @@ static bool areStonesValid(const StoneMessage* stones, int count, int maxCount) 
     return true;
 }
 
-static std::vector<Square> toSquares(const Point* points, int count, float length) {
-    std::vector<Square> squares;
+static std::vector<Robot> toRobots(const Point* points, int count, float length) {
+    std::vector<Robot> robots;
     for (int i = 0; i < count; i++) {
-        Square square;
-        square.center = points[i];
-        square.length = length;
-        squares.push_back(square);
+        Robot robot;
+        robot.center = points[i];
+        robot.length = length;
+        robots.push_back(robot);
     }
-    return squares;
+    return robots;
 }
 
 bool decodeStart(const uint8_t* bytes, size_t size, StartMessage* message) {
@@ -85,9 +85,9 @@ bool decodeTable(const uint8_t* bytes, size_t size, TableMessage* message) {
 }
 
 void publishTable(const TableMessage& message, TableState& table) {
-    table.allies.mainRobots.set(toSquares(message.allyMainRobots, message.allyMainRobotCount, MAIN_ROBOT_LENGTH));
-    table.allies.pamis.set(toSquares(message.allyPamis, message.allyPamiCount, PAMI_LENGTH));
-    table.opponents.mainRobots.set(toSquares(message.opponents, message.opponentCount, MAIN_ROBOT_LENGTH));
+    table.allies.mainRobots.set(toRobots(message.allyMainRobots, message.allyMainRobotCount, MAIN_ROBOT_LENGTH));
+    table.allies.pamis.set(toRobots(message.allyPamis, message.allyPamiCount, PAMI_LENGTH));
+    table.opponents.mainRobots.set(toRobots(message.opponents, message.opponentCount, MAIN_ROBOT_LENGTH));
 
     std::vector<Stone> stones;
     for (int i = 0; i < message.stoneCount; i++) {

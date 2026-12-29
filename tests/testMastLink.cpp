@@ -139,7 +139,7 @@ TEST(DecodeTable, IgnoresGarbageAfterTheCounts) {
 
     TableState table;
     publishTable(message, table);
-    std::vector<Square> squares;
+    std::vector<Robot> squares;
     std::vector<Stone> stones;
     ASSERT_TRUE(table.allies.mainRobots.get(&squares, MAX_AGE));
     EXPECT_TRUE(squares.empty());
@@ -160,21 +160,21 @@ TEST(PublishTable, FillsEachListWithItsSizes) {
     TableState table;
     publishTable(message, table);
 
-    std::vector<Square> mainRobots;
+    std::vector<Robot> mainRobots;
     ASSERT_TRUE(table.allies.mainRobots.get(&mainRobots, MAX_AGE));
     ASSERT_EQ(mainRobots.size(), 1u);
     EXPECT_EQ(mainRobots[0].center.x, 1);
     EXPECT_EQ(mainRobots[0].center.y, 2);
     EXPECT_EQ(mainRobots[0].length, MAIN_ROBOT_LENGTH);
 
-    std::vector<Square> pamis;
+    std::vector<Robot> pamis;
     ASSERT_TRUE(table.allies.pamis.get(&pamis, MAX_AGE));
     ASSERT_EQ(pamis.size(), 3u);
     EXPECT_EQ(pamis[0].center.x, 3);
     EXPECT_EQ(pamis[2].center.y, 8);
     EXPECT_EQ(pamis[2].length, PAMI_LENGTH);
 
-    std::vector<Square> opponents;
+    std::vector<Robot> opponents;
     ASSERT_TRUE(table.opponents.mainRobots.get(&opponents, MAX_AGE));
     ASSERT_EQ(opponents.size(), 1u);
     EXPECT_EQ(opponents[0].center.x, 9);
@@ -196,7 +196,7 @@ TEST(PublishTable, LeavesTheLidarListAlone) {
     TableState table;
     table.opponents.pamis.set({{{500, 0}, 100}});
     publishTable(TableMessage{}, table);
-    std::vector<Square> fromLidar;
+    std::vector<Robot> fromLidar;
     ASSERT_TRUE(table.opponents.pamis.get(&fromLidar));
     EXPECT_EQ(fromLidar.size(), 1u);
 }
@@ -210,7 +210,7 @@ TEST(PublishTable, EmptyTableReplacesTheOldOne) {
     publishTable(message, table);
     publishTable(TableMessage{}, table);
 
-    std::vector<Square> squares;
+    std::vector<Robot> squares;
     std::vector<Stone> stones;
     ASSERT_TRUE(table.allies.mainRobots.get(&squares, MAX_AGE));
     EXPECT_TRUE(squares.empty());

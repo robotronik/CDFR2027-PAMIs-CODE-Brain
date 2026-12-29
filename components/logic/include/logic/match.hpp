@@ -31,7 +31,7 @@ Phase matchPhase(bool hasStarted, int64_t elapsedMs);
 const char* phaseName(Phase phase);
 
 // True if an obstacle's closest side is within stopDistanceMm of pose, ahead of the move from pose to target
-bool mustStop(const Pose& pose, const Pose& target, const std::vector<Square>& obstacles, float stopDistanceMm);
+bool mustStop(const Pose& pose, const Pose& target, const std::vector<Robot>& obstacles, float stopDistanceMm);
 
 // Same, but only for those the move would touch
-bool isLaneBlocked(const Pose& pose, const Pose& target, const std::vector<Square>& obstacles, float stopDistanceMm);
+bool isLaneBlocked(const Pose& pose, const Pose& target, const std::vector<Robot>& obstacles, float stopDistanceMm);

@@ -27,18 +27,18 @@ static inline bool scores(const Pose& pose, const Pose& moat) {
     return distanceToMoat(pose, moat) < PAMI_RADIUS;
 }
 
-static inline Square robotOnMoat(const Pose& moat, float along, float length) {
+static inline Robot robotOnMoat(const Pose& moat, float along, float length) {
     return {{{moat.x + along * std::cos(moat.theta), moat.y + along * std::sin(moat.theta)}}, length};
 }
 
 // Shows the robots with noise for 10 s, gone during the last goneCycles of each second
-static int countHops(Scene& scene, const std::vector<Square>& robots, int goneCycles) {
+static int countHops(Scene& scene, const std::vector<Robot>& robots, int goneCycles) {
     int hops = 0;
     Pose last = *scene.runCycle().pose;
     for (int cycle = 0; cycle < 10 * CYCLES_PER_SECOND; cycle++) {
         if (cycle % CYCLES_PER_ROTATION == 0) {
-            std::vector<Square> seen;
-            for (const Square& robot : robots) {
+            std::vector<Robot> seen;
+            for (const Robot& robot : robots) {
                 seen.push_back(noisy(robot));
             }
             scene.seeOpponents(seen);
@@ -106,7 +106,7 @@ TEST(Attacker, TakesAnotherSpotOfTheMoatWhenOneIsTaken) {
                 for (float length : {SMALLEST_OPPONENT, BIGGEST_OPPONENT}) {
                     Attacker attacker;
                     Pose moat = poseFor(team, blueMoat);
-                    Square opponent = robotOnMoat(moat, along, length);
+                    Robot opponent = robotOnMoat(moat, along, length);
                     Scene scene(attacker, poseFor(team, START), moat);
                     scene.seeOpponents({opponent, {{{900, 0}}, PAMI_LENGTH}});
                     Goal goal = scene.runCycles(ATTACK_CYCLES);
@@ -121,7 +121,7 @@ TEST(Attacker, TakesAnotherSpotOfTheMoatWhenOneIsTaken) {
 
 TEST(Attacker, MainRobotOnOneEndOfTheMoat) {
     Attacker attacker;
-    Square mainRobot = robotOnMoat(MOAT, 200, MAIN_ROBOT_LENGTH);
+    Robot mainRobot = robotOnMoat(MOAT, 200, MAIN_ROBOT_LENGTH);
     Scene scene(attacker, START, MOAT);
     scene.state.robots = {mainRobot}; // not a PAMI
     Goal goal = scene.runCycles(ATTACK_CYCLES);
@@ -150,7 +150,7 @@ TEST(Attacker, PicksTheFreestSpot) {
 TEST(Attacker, NoisyOpponentMakesItMoveOnlyOnce) {
     for (float along : {-150.0f, -80.0f, 0.0f, 80.0f, 150.0f}) {
         Attacker attacker;
-        Square opponent = robotOnMoat(MOAT, along, PAMI_LENGTH);
+        Robot opponent = robotOnMoat(MOAT, along, PAMI_LENGTH);
         Scene scene(attacker, START, MOAT);
         scene.runCycles(CYCLES_PER_SECOND);
         EXPECT_LE(countHops(scene, {opponent}, 0), 1) << "opponent at " << along;

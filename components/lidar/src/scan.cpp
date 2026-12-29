@@ -31,7 +31,7 @@ bool decodeNode(const ResponseDataNode& node, LidarPoint& point) {
     return true;
 }
 
-static inline bool isAwayFromBorders(const Point& point) {
+static inline bool isAwayFromTableBorders(const Point& point) {
     bool insideWidth = fabsf(point.x) < TABLE_HALF_WIDTH - TABLE_MARGIN;
     bool insideLength = fabsf(point.y) < TABLE_HALF_LENGTH - TABLE_MARGIN;
     return insideWidth && insideLength;
@@ -64,8 +64,8 @@ void dropStones(std::vector<Point>& points, const std::vector<Stone>& stones) {
     }
 }
 
-void dropRobots(std::vector<Point>& points, const std::vector<Square>& robots) {
-    for (const Square& robot : robots) {
+void dropRobots(std::vector<Point>& points, const std::vector<Robot>& robots) {
+    for (const Robot& robot : robots) {
         float halfDiagonal = robot.length * (float)M_SQRT2 / 2;
         float radius = halfDiagonal + ROBOT_MARGIN;
         std::erase_if(points, [&](const Point& point) {
@@ -75,28 +75,29 @@ void dropRobots(std::vector<Point>& points, const std::vector<Square>& robots) {
 }
 
 // glob is not empty
-static Square calculateSquareFromGlob(const std::vector<Point>& glob, const Point& lidar) {
+static Robot calculateRobotFromGlob(const std::vector<Point>& glob, const Point& lidarPosition) {
     float closest = INFINITY;
     Point mean = {0.0f, 0.0f};
     for (const Point& point : glob) {
-        closest = std::min(closest, std::hypot(point.x - lidar.x, point.y - lidar.y));
+        closest = std::min(closest, std::hypot(point.x - lidarPosition.x, point.y - lidarPosition.y));
         mean.x += point.x / glob.size();
         mean.y += point.y / glob.size();
     }
     float length = std::hypot(glob.back().x - glob.front().x, glob.back().y - glob.front().y);
 
     // The center of a square is half its seen length behind its closest point, whatever its angle
-    float ratio = (closest + length / 2) / std::hypot(mean.x - lidar.x, mean.y - lidar.y);
-    Point center = {lidar.x + ratio * (mean.x - lidar.x), lidar.y + ratio * (mean.y - lidar.y)};
+    float ratio = (closest + length / 2) / std::hypot(mean.x - lidarPosition.x, mean.y - lidarPosition.y);
+    Point center = {lidarPosition.x + ratio * (mean.x - lidarPosition.x),
+                    lidarPosition.y + ratio * (mean.y - lidarPosition.y)};
     return {center, length};
 }
 
 static inline bool isNewGlob(const Point& last, const Point& point) {
-    return !isAwayFromBorders(point) || std::hypot(point.x - last.x, point.y - last.y) > GLOB_POINT_DISTANCE;
+    return !isAwayFromTableBorders(point) || std::hypot(point.x - last.x, point.y - last.y) > GLOB_POINT_DISTANCE;
 }
 
-std::vector<Square> findObjects(const std::vector<Point>& points, const Point& lidar) {
-    std::vector<Square> objects;
+std::vector<Robot> findObjects(const std::vector<Point>& points, const Point& lidarPosition) {
+    std::vector<Robot> objects;
     if (points.empty()) {
         return objects;
     }
@@ -117,11 +118,11 @@ std::vector<Square> findObjects(const std::vector<Point>& points, const Point& l
         bool isOver = i == points.size();
         if (isOver || isNewGlob(lastPoint, point)) {
             if (currentGlob.size() >= MIN_GLOB_POINTS) {
-                objects.push_back(calculateSquareFromGlob(currentGlob, lidar));
+                objects.push_back(calculateRobotFromGlob(currentGlob, lidarPosition));
             }
             currentGlob.clear();
         }
-        if (isAwayFromBorders(point)) {
+        if (isAwayFromTableBorders(point)) {
             currentGlob.push_back(point);
         }
         lastPoint = point;

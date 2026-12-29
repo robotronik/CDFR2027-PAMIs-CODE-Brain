@@ -27,6 +27,6 @@ bool decodeNode(const ResponseDataNode& node, LidarPoint& point);
 Point toTable(const LidarPoint& point, const Pose& pose);
 
 void dropStones(std::vector<Point>& points, const std::vector<Stone>& stones);
-void dropRobots(std::vector<Point>& points, const std::vector<Square>& robots);
+void dropRobots(std::vector<Point>& points, const std::vector<Robot>& robots);
 
-std::vector<Square> findObjects(const std::vector<Point>& points, const Point& lidar);
+std::vector<Robot> findObjects(const std::vector<Point>& points, const Point& lidarPosition);

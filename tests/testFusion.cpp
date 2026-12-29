@@ -116,15 +116,15 @@ static std::vector<Stone> stonesSeenByMast(const std::vector<RealObject>& stones
     return seen;
 }
 
-static inline Square robotSeenByMast(const RealObject& robot, const Point& lag = {0, 0}) {
+static inline Robot robotSeenByMast(const RealObject& robot, const Point& lag = {0, 0}) {
     return {{robot.center.x + lag.x, robot.center.y + lag.y}, robot.length};
 }
 
 // --- What the robot makes of it ---
 
 struct Labels {
-        std::vector<Square> obstacles;
-        std::vector<Square> opposingPamis;
+        std::vector<Robot> obstacles;
+        std::vector<Robot> opposingPamis;
 };
 
 // Like the lidar task at the end of a rotation. What the mast said is in table
@@ -141,19 +141,19 @@ static Labels label(std::vector<Point> points, const Pose& pose, TableState& tab
     return labels;
 }
 
-static bool isFoundOn(const Square& found, const RealObject& object) {
+static bool isFoundOn(const Robot& found, const RealObject& object) {
     return distanceToSide(found.center, object) <= FOUND_TOLERANCE;
 }
 
 // A robot partly hidden may be found in two parts
-static bool findsAll(const std::vector<Square>& found, const std::vector<RealObject>& objects) {
+static bool findsAll(const std::vector<Robot>& found, const std::vector<RealObject>& objects) {
     return std::all_of(objects.begin(), objects.end(), [&](const RealObject& object) {
-        return std::any_of(found.begin(), found.end(), [&](const Square& one) { return isFoundOn(one, object); });
+        return std::any_of(found.begin(), found.end(), [&](const Robot& one) { return isFoundOn(one, object); });
     });
 }
 
-static bool findsOnly(const std::vector<Square>& found, const std::vector<RealObject>& objects) {
-    return findsAll(found, objects) && std::all_of(found.begin(), found.end(), [&](const Square& one) {
+static bool findsOnly(const std::vector<Robot>& found, const std::vector<RealObject>& objects) {
+    return findsAll(found, objects) && std::all_of(found.begin(), found.end(), [&](const Robot& one) {
                return std::any_of(objects.begin(), objects.end(), [&](const RealObject& object) { return isFoundOn(one, object); });
            });
 }
@@ -185,7 +185,7 @@ TEST(Labels, StoneFromMastIsNothingElse) {
                         mistakes++;
                     }
                     // The path keeps away from there anyway
-                    for (const Square& one : labels.opposingPamis) {
+                    for (const Robot& one : labels.opposingPamis) {
                         EXPECT_LE(distanceToSide(one.center, stone), WHEELS_RADIUS);
                     }
                 }
@@ -267,7 +267,7 @@ TEST(Labels, OpposingPamiBesideAMainRobot) {
         EXPECT_TRUE(findsOnly(labels.obstacles, {robot, opponent}));
         EXPECT_TRUE(findsOnly(labels.opposingPamis, {opponent}));
         // Nothing of it was dropped with the robot, or its center would move away
-        for (const Square& one : labels.opposingPamis) {
+        for (const Robot& one : labels.opposingPamis) {
             EXPECT_LE(std::hypot(one.center.x - opponent.center.x, one.center.y - opponent.center.y), FOUND_TOLERANCE);
         }
     }
