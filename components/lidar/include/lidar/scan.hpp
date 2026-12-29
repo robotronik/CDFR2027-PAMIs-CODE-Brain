@@ -1,14 +1,15 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "pami/Pami.hpp"
 
-// No IDF includes: the host tests can build this
+// No IDF includes: the host tests build this
 
 struct __attribute__((packed)) ResponseDataNode {
-        uint8_t syncAndQuality; // 8:2 quality 1:0 s/!s
+        uint8_t syncAndQuality; // bits 7 to 2: quality, bit 1: !newScan, bit 0: newScan
         uint16_t angle;
         uint16_t distance;
 };
@@ -26,10 +27,8 @@ bool decodeNode(const ResponseDataNode& node, LidarPoint& point);
 // A lidar point in the table frame. pose: the robot's when the point was read.
 Point toTable(const LidarPoint& point, const Pose& pose);
 
-struct ScanPoint {
-        Point table;
-        float distance; // mm from the lidar: globs split on range jumps
-};
+// Both move the points to keep to the front, in the same order, and return them
+std::span<Point> dropStones(std::span<Point> points, const std::vector<Stone>& stones);
+std::span<Point> dropRobots(std::span<Point> points, const std::vector<Robot>& robots);
 
-// Mean point of each glob of consecutive on-table points
-std::vector<Point> findObjects(const std::vector<ScanPoint>& points);
+std::vector<Robot> findObjects(std::span<const Point> points, const Point& lidarPosition);

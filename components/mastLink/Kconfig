@@ -1,0 +1,9 @@
+menu "Mast"
+
+    config MAST_HOST
+        string "Vision mast host name or IP"
+        default "mat.local"
+        help
+            Looked up until found, then kept until the next boot: give the mast a fixed address on the router
+
+endmenu

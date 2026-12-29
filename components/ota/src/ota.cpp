@@ -7,6 +7,7 @@
 #include <atomic>
 #include <optional>
 
+#include "controlLink/controlLink.hpp"
 #include "esp_app_desc.h"
 #include "esp_http_client.h"
 #include "esp_https_ota.h"
@@ -16,6 +17,7 @@
 #include "esp_partition.h"
 #include "esp_rom_crc.h"
 #include "esp_system.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "nvs.h"
@@ -23,15 +25,15 @@
 
 static const char* TAG = "ota";
 
-static constexpr int BEGIN_TRIES = 10;
-static constexpr int BEGIN_RETRY_MS = 1000;
-static constexpr int STACK_BYTES = 8192;
-static constexpr int PRIORITY = 1;
-static constexpr int CORE = 0;
+constexpr int BEGIN_TIMEOUT_MS = 10000; // a last try can take 8 s more: 7 to look the name up, 1 to connect
+constexpr int BEGIN_RETRY_MS = 1000;
+constexpr int STACK_BYTES = 8192;
+constexpr int PRIORITY = 1;
+constexpr int CORE = 0;
 
 static std::atomic<bool> finished{false};
 
-static inline bool sameImage(const esp_app_desc_t& a, const esp_app_desc_t& b) {
+static inline bool isSameImage(const esp_app_desc_t& a, const esp_app_desc_t& b) {
     return memcmp(a.app_elf_sha256, b.app_elf_sha256, sizeof(a.app_elf_sha256)) == 0;
 }
 
@@ -39,10 +41,12 @@ static inline bool sameImage(const esp_app_desc_t& a, const esp_app_desc_t& b) {
 static esp_https_ota_handle_t beginDownload() {
     esp_http_client_config_t http = {};
     http.url = CONFIG_OTA_SERVER_URL "/brain.bin";
+    http.keep_alive_enable = true; // without it, a laptop that falls asleep in mid-download blocks us forever
     http.timeout_ms = 1000; // per connect/read, so a dead server costs ~1 s a try, but a slow transfer is not cut
     esp_https_ota_config_t config = {};
     config.http_config = &http;
-    for (int i = 0; i < BEGIN_TRIES; i++) {
+    int64_t startUs = esp_timer_get_time();
+    while (esp_timer_get_time() - startUs < BEGIN_TIMEOUT_MS * 1000LL) {
         // Without an IP the DNS lookup alone can take several seconds, so wait for the IP instead
         esp_https_ota_handle_t handle = nullptr;
         if (wifiHasIp() && esp_https_ota_begin(&config, &handle) == ESP_OK) {
@@ -60,7 +64,7 @@ static bool wasRolledBack(const esp_app_desc_t& image) {
     if (invalidPart == nullptr || esp_ota_get_partition_description(invalidPart, &invalid) != ESP_OK) {
         return false;
     }
-    return sameImage(image, invalid);
+    return isSameImage(image, invalid);
 }
 
 // Empty if the served image is new and should be installed
@@ -72,7 +76,7 @@ static std::optional<OtaResult> whySkipped(esp_https_ota_handle_t handle, bool v
     if (esp_https_ota_get_img_desc(handle, &offered) != ESP_OK) {
         return OtaResult::Failed;
     }
-    if (sameImage(offered, *esp_app_get_description())) {
+    if (isSameImage(offered, *esp_app_get_description())) {
         return OtaResult::Same;
     }
     if (wasRolledBack(offered)) {
@@ -223,7 +227,7 @@ static void savePushed(uint32_t crc, uint32_t size) {
     }
 }
 
-static OtaResult updateControl(ControlLink& link) {
+static OtaResult updateControl() {
     const esp_partition_t* part =
         esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, "control");
     if (part == nullptr) {
@@ -242,7 +246,7 @@ static OtaResult updateControl(ControlLink& link) {
     if (!downloadControl(part, size, crc)) {
         return OtaResult::Failed;
     }
-    OtaResult result = link.pushImage(part, size, crc);
+    OtaResult result = pushControlImage(part, size, crc);
     if (result != OtaResult::Failed) {
         savePushed(crc, size);
     }
@@ -279,7 +283,7 @@ static bool markImageValid() {
     return true;
 }
 
-static void runOta(ControlLink& link) {
+static void runOta() {
     // Before anything else, so an unreachable server never causes a rollback
     bool validated = markImageValid();
     if (strlen(CONFIG_WIFI_SSID) == 0) {
@@ -293,18 +297,18 @@ static void runOta(ControlLink& link) {
         return;
     }
     OtaResult brain = updateBrain(handle, validated);
-    OtaResult control = updateControl(link);
+    OtaResult control = updateControl();
     report(brain, control);
 }
 
-static void otaTask(void* arg) {
-    runOta(*(ControlLink*)arg);
+static void otaTask(void*) {
+    runOta();
     finished = true;
     vTaskDelete(nullptr);
 }
 
-bool startOta(ControlLink& link) {
-    if (xTaskCreatePinnedToCore(otaTask, "ota", STACK_BYTES, &link, PRIORITY, nullptr, CORE) != pdPASS) {
+bool startOta() {
+    if (xTaskCreatePinnedToCore(otaTask, "ota", STACK_BYTES, nullptr, PRIORITY, nullptr, CORE) != pdPASS) {
         ESP_LOGE(TAG, "cannot create task");
         finished = true; // no OTA must not block the match
         return false;

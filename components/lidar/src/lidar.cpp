@@ -9,18 +9,18 @@
 
 static const char* TAG = "lidar";
 
-static constexpr uart_port_t UART_PORT = UART_NUM_2;
-static constexpr TickType_t TIMEOUT = pdMS_TO_TICKS(2000); // Slamtec SDK default
+constexpr uart_port_t UART_PORT = UART_NUM_2;
+constexpr TickType_t TIMEOUT = pdMS_TO_TICKS(3000); // the first point comes 2.1 s after SCAN (motor spin-up)
 
 // Response types, from the descriptor's last byte
-static constexpr uint8_t INFO_TYPE = 0x04;
-static constexpr uint8_t HEALTH_TYPE = 0x06;
-static constexpr uint8_t SCAN_TYPE = 0x81;
+constexpr uint8_t INFO_TYPE = 0x04;
+constexpr uint8_t HEALTH_TYPE = 0x06;
+constexpr uint8_t SCAN_TYPE = 0x81;
 
-static constexpr uint8_t HEALTH_ERROR = 2;
-static constexpr uint8_t C1_MAJOR_MODEL = 4;
+constexpr uint8_t HEALTH_ERROR = 2;
+constexpr uint8_t C1_MAJOR_MODEL = 4;
 
-static void initUart(const LidarPins& pins) {
+void initLidar(const LidarPins& pins) {
     const int uartBufferSize = (1024 * 2);
     ESP_ERROR_CHECK(uart_driver_install(UART_PORT, uartBufferSize, uartBufferSize, 0, nullptr, 0));
 
@@ -76,6 +76,7 @@ static bool checkHealth() {
     }
     if (health.status == HEALTH_ERROR) {
         ESP_LOGE(TAG, "health error, code 0x%04x", health.errorCode);
+        writeRequest(LidarCommand::RESET); // the only way out of it
         return false;
     }
     if (health.status != 0) {
@@ -98,10 +99,7 @@ static bool checkModel() {
     return true;
 }
 
-// call in startLidar
-bool initLidar(const LidarPins& pins) {
-    initUart(pins);
-
+bool startScan() {
     // ensure no scan is in progress
     writeRequest(LidarCommand::STOP);
     vTaskDelay(pdMS_TO_TICKS(10));

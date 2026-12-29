@@ -3,5 +3,7 @@ menu "OTA"
     config OTA_SERVER_URL
         string "Server URL"
         default "http://aorus-16x.local:8000"
+        help
+            The laptop that runs tools/ota-serve.sh
 
 endmenu

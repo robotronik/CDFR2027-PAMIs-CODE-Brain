@@ -1,6 +1,6 @@
 #pragma once
 
-#include "controlLink/ControlLink.hpp"
+#include "controlLink/controlLink.hpp"
 #include "lidar/lidar.hpp"
 
 // From PCB_BrainBoard.PcbDoc (CDFR2027-PAMIs-ELEC), ESP32-S3-WROOM-1 module pin in brackets

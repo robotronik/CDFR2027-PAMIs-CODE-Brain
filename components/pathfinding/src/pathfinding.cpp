@@ -8,20 +8,30 @@
 static const char* TAG = "pathfinding";
 
 // Blocking between runs lets core 1's idle task feed the watchdog
-static constexpr int PERIOD_MS = 100;
-static constexpr int PRIORITY = 2; // below the logic and the LIDAR
-static constexpr int STACK_BYTES = 4096;
-static constexpr int CORE = 1;
+constexpr int PERIOD_MS = 100;
+constexpr int PRIORITY = 2; // below the logic and the LIDAR
+constexpr int STACK_BYTES = 4096;
+constexpr int CORE = 1;
 
 static void pathfindingTask(void* arg) {
     Pami& pami = *(Pami*)arg;
+    bool couldReachGoal = true;
     TickType_t lastWake = xTaskGetTickCount();
     while (true) {
         Pose goal;
         Pose pose;
-        // TODO: read the opponents and game objects too, once planPath avoids them
         if (pami.goal.get(&goal) && pami.pose.get(&pose, MAX_AGE)) {
-            pami.trajectory.set(planPath(pose, goal));
+            std::vector<Stone> stones;
+            pami.table.stones.get(&stones); // no age limit: a stone stays where it was
+            std::vector<Robot> robots = knownRobots(pami.table);
+            dropAttackedPami(robots, pami);
+            std::vector<Pose> path = planPath(pose, goal, stones, robots);
+            pami.path.set(path);
+            bool reachesGoal = !path.empty() && path.back().x == goal.x && path.back().y == goal.y;
+            if (!reachesGoal && couldReachGoal) {
+                ESP_LOGW(TAG, "no way to the goal");
+            }
+            couldReachGoal = reachesGoal;
         }
         xTaskDelayUntil(&lastWake, pdMS_TO_TICKS(PERIOD_MS));
     }

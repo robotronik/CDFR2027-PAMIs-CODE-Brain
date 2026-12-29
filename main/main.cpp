@@ -5,7 +5,7 @@
 #include "logic/Attacker.hpp"
 #include "logic/Defender.hpp"
 #include "logic/identity.hpp"
-#include "logic/LogicTask.hpp"
+#include "logic/logicTask.hpp"
 #include "mastLink/mastLink.hpp"
 #include "nvs_flash.h"
 #include "ota/ota.hpp"
@@ -15,11 +15,11 @@
 static const char* TAG = "main";
 
 // Debug: false = not started. To turn off Wi-Fi and OTA, empty WIFI_SSID in menuconfig
-static constexpr bool DEBUG_ENABLE_CONTROL_LINK = true; // if false, set DEBUG_ENABLE_LOGIC to false too
-static constexpr bool DEBUG_ENABLE_MAST_LINK = true;
-static constexpr bool DEBUG_ENABLE_LIDAR = true; // if false, no obstacle avoidance
-static constexpr bool DEBUG_ENABLE_PATHFINDING = true;
-static constexpr bool DEBUG_ENABLE_LOGIC = true;
+constexpr bool DEBUG_ENABLE_CONTROL_LINK = true; // if false, set DEBUG_ENABLE_LOGIC to false too
+constexpr bool DEBUG_ENABLE_MAST_LINK = true; // if false, the match never starts
+constexpr bool DEBUG_ENABLE_LIDAR = true; // if false, the PAMI never moves
+constexpr bool DEBUG_ENABLE_PATHFINDING = true;
+constexpr bool DEBUG_ENABLE_LOGIC = true;
 
 // NVS holds the Wi-Fi calibration and the last Control image OTA pushed
 static void initNvs() {
@@ -41,21 +41,17 @@ extern "C" void app_main(void) {
     }
 
     static Pami pami;
-    static ControlLink controlLink(pami);
-    if (DEBUG_ENABLE_CONTROL_LINK && !controlLink.start(CONTROL_LINK_PINS)) {
+    if (DEBUG_ENABLE_CONTROL_LINK && !startControlLink(pami, CONTROL_LINK_PINS)) {
         ESP_LOGE(TAG, "control link failed to start");
     }
 
     initNvs();
-    if (!wifiStart()) {
+    if (!startWifi()) {
         ESP_LOGW(TAG, "Wi-Fi off");
     }
 
-    if (!startOta(controlLink)) {
+    if (!startOta()) {
         ESP_LOGE(TAG, "ota failed to start");
-    }
-    if (DEBUG_ENABLE_MAST_LINK && !startMastLink(pami)) {
-        ESP_LOGE(TAG, "mast link failed to start");
     }
     if (DEBUG_ENABLE_LIDAR && !startLidar(pami, LIDAR_PINS)) {
         ESP_LOGE(TAG, "lidar failed to start");
@@ -74,12 +70,14 @@ extern "C" void app_main(void) {
         return;
     }
     ESP_LOGI(TAG, "PAMI %d, %s", config->id, roleName(config->role));
+    if (DEBUG_ENABLE_MAST_LINK && !startMastLink(pami, config->id)) {
+        ESP_LOGE(TAG, "mast link failed to start");
+    }
 
     static Attacker attacker;
     static Defender defender;
     Role& role = config->role == RoleId::Attacker ? static_cast<Role&>(attacker) : defender;
-    static LogicTask logicTask(pami, controlLink, role, config->start);
-    if (DEBUG_ENABLE_LOGIC && !logicTask.start()) {
+    if (DEBUG_ENABLE_LOGIC && !startLogic(pami, role, *config)) {
         ESP_LOGE(TAG, "logic failed to start");
     }
 }

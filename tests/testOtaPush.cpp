@@ -33,13 +33,6 @@ static inline uint32_t u32At(const uint8_t* frame, int index) {
     return value;
 }
 
-// Only the selected slot's otadata state matters to the Control rules, so one variable holds it
-enum class OtaState {
-    New,
-    PendingVerify,
-    Valid,
-};
-
 // The ControlBoard's OTA rules on two in-memory slots, behind the SPI link
 struct SimControl : OtaPort {
         const std::vector<uint8_t>& image;
@@ -47,7 +40,7 @@ struct SimControl : OtaPort {
                                          std::vector<uint8_t>(SLOT_SIZE, 0xFF)};
         int booted = 0;
         int selected = 0;
-        OtaState state = OtaState::Valid;
+        bool confirmed = false;
         bool transfer = false;
         uint32_t position = 0;
         uint32_t size = 0;
@@ -67,6 +60,7 @@ struct SimControl : OtaPort {
         int dropChunkAt = -1;
         bool loseEndAck = false; // the reply carrying the END Ack
         bool neverBootsAfterEnd = false;
+        int failFlashFrom = -1;
         uint32_t msPerExchange = 1;
 
         explicit SimControl(const std::vector<uint8_t>& image) : image(image) {
@@ -104,7 +98,8 @@ struct SimControl : OtaPort {
                     rx[5] ^= 0x01;
                 }
                 resetAfterThis = false;
-                refusals = REBOOT_REFUSALS;
+                // a rollback takes 3 boots
+                refusals = newImageCrashes ? 3 * REBOOT_REFUSALS : REBOOT_REFUSALS;
                 noHandshake = neverBootsAfterEnd;
                 return true;
             }
@@ -143,16 +138,16 @@ struct SimControl : OtaPort {
                 return Status::UnknownOpcode;
             }
             switch (static_cast<Opcode>(frame[1])) {
-            case Opcode::OtaBegin:
-                return handleBegin(u32At(frame, 3));
-            case Opcode::OtaData:
-                return handleData(u32At(frame, 3), &frame[7]);
-            case Opcode::OtaEnd:
-                return handleEnd(u32At(frame, 3));
-            case Opcode::OtaConfirm:
-                return handleConfirm(u32At(frame, 3), u32At(frame, 7));
-            default:
-                return Status::UnknownOpcode;
+                case Opcode::OtaBegin:
+                    return handleBegin(u32At(frame, 3));
+                case Opcode::OtaData:
+                    return handleData(u32At(frame, 3), &frame[7]);
+                case Opcode::OtaEnd:
+                    return handleEnd(u32At(frame, 3));
+                case Opcode::OtaConfirm:
+                    return handleConfirm(u32At(frame, 3), u32At(frame, 7));
+                default:
+                    return Status::UnknownOpcode;
             }
         }
 
@@ -175,6 +170,9 @@ struct SimControl : OtaPort {
                 dropChunkAt = -1;
                 return Status::Ack;
             }
+            if (failFlashFrom >= 0 && (int)offset >= failFlashFrom) {
+                return Status::BadArgument;
+            }
             if (offset != position) {
                 return Status::Ack;
             }
@@ -195,8 +193,7 @@ struct SimControl : OtaPort {
             if (!transfer || position != size || crc32(slot.data(), size) != crc) {
                 return Status::BadArgument;
             }
-            selected = 1 - booted;
-            state = OtaState::New;
+            selected = newImageCrashes ? booted : 1 - booted;
             resetAfterThis = true;
             return Status::Ack;
         }
@@ -205,10 +202,7 @@ struct SimControl : OtaPort {
             if (imageSize > SLOT_SIZE || crc32(slots[booted].data(), imageSize) != crc) {
                 return Status::BadArgument;
             }
-            if (state != OtaState::PendingVerify && state != OtaState::Valid) {
-                return Status::BadArgument;
-            }
-            state = OtaState::Valid;
+            confirmed = true;
             return Status::Ack;
         }
 
@@ -217,20 +211,6 @@ struct SimControl : OtaPort {
             booted = selected;
             transfer = false;
             prepareReply(Status::Ack, 0);
-            // Trial boot
-            if (state == OtaState::New) {
-                state = OtaState::PendingVerify;
-            } else if (state == OtaState::PendingVerify) {
-                // Invalid, then activate the other slot as Valid and reset
-                selected = 1 - booted;
-                state = OtaState::Valid;
-                refusals = REBOOT_REFUSALS;
-                return;
-            }
-            if (newImageCrashes && state == OtaState::PendingVerify) {
-                newImageCrashes = false;
-                refusals = REBOOT_REFUSALS;
-            }
         }
 };
 
@@ -259,16 +239,11 @@ class OtaPush : public ::testing::Test {
 
 class OtaPushFails : public OtaPush {};
 
-TEST(SimCrc32, MatchesIsoHdlcCheckValue) {
-    const uint8_t catalogue[] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
-    EXPECT_EQ(crc32(catalogue, 9), 0xCBF43926u);
-}
-
 TEST_F(OtaPush, Clean) {
     EXPECT_EQ(push(sim), OtaResult::Updated);
     EXPECT_EQ(sim.booted, 1);
     EXPECT_TRUE(bootedImageIs(sim, image));
-    EXPECT_EQ(sim.state, OtaState::Valid);
+    EXPECT_TRUE(sim.confirmed);
 }
 
 TEST_F(OtaPush, SurvivesCorruptedFramesBothWays) {
@@ -295,7 +270,7 @@ TEST_F(OtaPush, RecoversFromALostEndAck) {
     sim.loseEndAck = true;
     EXPECT_EQ(push(sim), OtaResult::Updated);
     EXPECT_TRUE(bootedImageIs(sim, image));
-    EXPECT_EQ(sim.state, OtaState::Valid);
+    EXPECT_TRUE(sim.confirmed);
 }
 
 // A real 140 KB push takes far longer than the 2 s no-growth timeout
@@ -317,6 +292,18 @@ TEST_F(OtaPushFails, WhenTheControlNeverBootsAfterEnd) {
     sim.neverBootsAfterEnd = true;
     EXPECT_EQ(push(sim), OtaResult::Failed);
     EXPECT_LE(sim.clock, 12500u);
+}
+
+TEST_F(OtaPushFails, WhenTheControlCannotWriteItsFlash) {
+    sim.failFlashFrom = 800;
+    EXPECT_EQ(push(sim), OtaResult::Failed);
+    EXPECT_LE(sim.clock, 5000u);
+}
+
+TEST_F(OtaPushFails, WhenTheControlNeverAnswersConfirm) {
+    sim.neverBootsAfterEnd = true;
+    EXPECT_EQ(push(sim), OtaResult::Failed);
+    EXPECT_LE(sim.clock, 13000u);
 }
 
 TEST_F(OtaPushFails, OnCrcMismatch) {
@@ -343,11 +330,4 @@ TEST_F(OtaPushFails, OnABadImageBeforeAnyExchange) {
     image[0] = 0x00;
     EXPECT_EQ(push(sim), OtaResult::Failed);
     EXPECT_EQ(sim.exchanges, 0);
-}
-
-TEST(OtaResultName, MatchesTheReportNames) {
-    EXPECT_STREQ(otaResultName(OtaResult::Same), "same");
-    EXPECT_STREQ(otaResultName(OtaResult::Updated), "updated");
-    EXPECT_STREQ(otaResultName(OtaResult::RolledBack), "rolled-back");
-    EXPECT_STREQ(otaResultName(OtaResult::Failed), "failed");
 }

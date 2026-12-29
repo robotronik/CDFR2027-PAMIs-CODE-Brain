@@ -27,5 +27,15 @@ TEST(Shared, TooOldIsAbsent) {
     std::this_thread::sleep_for(5ms);
     int value = 0;
     EXPECT_FALSE(shared.get(&value, 1ms));
+    EXPECT_EQ(value, 0); // the lidar relies on it
     EXPECT_TRUE(shared.get(&value, 1000ms));
+}
+
+TEST(Shared, ANewWriteIsFreshAgain) {
+    Shared<int> shared;
+    shared.set(1);
+    std::this_thread::sleep_for(150ms);
+    shared.set(2);
+    int value = 0;
+    EXPECT_TRUE(shared.get(&value, 100ms));
 }

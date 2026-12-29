@@ -1,32 +1,57 @@
-#include "controlLink/ControlLink.hpp"
+#include "controlLink/controlLink.hpp"
 
 #include <string.h>
 
+#include "controlLink/protocol.hpp"
+#include "driver/spi_master.h"
+#include "esp_attr.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 
 static const char* TAG = "controlLink";
 
-// The ControlBoard stops the motors after 500 ms without a valid frame
-static const int EXCHANGE_PERIOD_MS = 10; // the ControlBoard reads the OTOS every 10 ms
-static const int HANDSHAKE_TIMEOUT_MS = 100;
-static const int COMMAND_QUEUE_DEPTH = 8;
-static const int PUSH_BUS_TIMEOUT_MS = 2000;
-static const int STACK_BYTES = 4096;
-static const int PRIORITY = 5;
-static const int CORE = 0;
+// The ControlBoard reads the OTOS every 10 ms, and stops the motors after 500 ms without a valid frame
+constexpr int EXCHANGE_PERIOD_MS = 10;
+constexpr int HANDSHAKE_TIMEOUT_MS = 100;
+constexpr int COMMAND_QUEUE_DEPTH = 8;
+constexpr int PUSH_BUS_TIMEOUT_MS = 2000;
+constexpr int STACK_BYTES = 4096;
+constexpr int PRIORITY = 5;
+constexpr int CORE = 0;
 
 struct Command {
         Opcode opcode;
-        float x;
-        float y;
-        float theta;
+        Pose pose;
         uint8_t servoId;
         uint8_t angleDeg;
 };
 
-bool ControlLink::initSpi() {
+static Pami* pami;
+static gpio_num_t handshakePin;
+static spi_device_handle_t device = nullptr;
+static SemaphoreHandle_t ready = nullptr; // given when the ControlBoard raises the handshake line
+static QueueHandle_t commands = nullptr;
+static SemaphoreHandle_t bus = nullptr; // held per exchange, and by pushControlImage for a whole push
+WORD_ALIGNED_ATTR static uint8_t txFrame[FRAME_LEN];
+WORD_ALIGNED_ATTR static uint8_t rxFrame[FRAME_LEN];
+
+static void IRAM_ATTR onHandshake(void*) {
+    BaseType_t woken = pdFALSE;
+    xSemaphoreGiveFromISR(ready, &woken);
+    portYIELD_FROM_ISR(woken);
+}
+
+// During a transfer, noise from the SPI lines looks like the handshake line rising. It is forgotten here, before the
+// ControlBoard raises the line for real: else the next frame would leave before it is ready, and be lost
+static void IRAM_ATTR onTransferDone(spi_transaction_t*) {
+    xSemaphoreTakeFromISR(ready, nullptr);
+}
+
+static bool initSpi(const ControlLinkPins& pins) {
     spi_bus_config_t busConfig = {};
     busConfig.mosi_io_num = pins.mosi;
     busConfig.miso_io_num = pins.miso;
@@ -54,9 +79,9 @@ bool ControlLink::initSpi() {
     return true;
 }
 
-bool ControlLink::initHandshake() {
+static bool initHandshake() {
     gpio_config_t handshakeConfig = {};
-    handshakeConfig.pin_bit_mask = 1ULL << pins.handshake;
+    handshakeConfig.pin_bit_mask = 1ULL << handshakePin;
     handshakeConfig.mode = GPIO_MODE_INPUT;
     // Keeps the line low (not ready) when no ControlBoard is plugged in
     handshakeConfig.pull_down_en = GPIO_PULLDOWN_ENABLE;
@@ -67,12 +92,11 @@ bool ControlLink::initHandshake() {
         return false;
     }
     err = gpio_install_isr_service(0);
-    // INVALID_STATE means another module already installed the shared service
-    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+    if (err != ESP_OK) {
         ESP_LOGE(TAG, "gpio_install_isr_service failed: %s", esp_err_to_name(err));
         return false;
     }
-    err = gpio_isr_handler_add(pins.handshake, onHandshake, this);
+    err = gpio_isr_handler_add(handshakePin, onHandshake, nullptr);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "gpio_isr_handler_add failed: %s", esp_err_to_name(err));
         return false;
@@ -80,33 +104,9 @@ bool ControlLink::initHandshake() {
     return true;
 }
 
-bool ControlLink::start(const ControlLinkPins& pins) {
-    this->pins = pins;
-    if (!initSpi()) {
-        return false;
-    }
-
-    ready = xSemaphoreCreateBinary();
-    commands = xQueueCreate(COMMAND_QUEUE_DEPTH, sizeof(Command));
-    bus = xSemaphoreCreateMutex();
-    if (bus == nullptr || ready == nullptr || commands == nullptr) {
-        ESP_LOGE(TAG, "out of memory");
-        return false;
-    }
-
-    if (!initHandshake()) {
-        return false;
-    }
-    if (xTaskCreatePinnedToCore(taskEntry, "controlLink", STACK_BYTES, this, PRIORITY, nullptr, CORE) != pdPASS) {
-        ESP_LOGE(TAG, "cannot create task");
-        return false;
-    }
-    return true;
-}
-
-static bool queueCommand(QueueHandle_t commands, const Command& command) {
+static bool queueCommand(const Command& command) {
     if (commands == nullptr) {
-        ESP_LOGE(TAG, "command sent before start()");
+        ESP_LOGE(TAG, "command sent before startControlLink()");
         return false;
     }
     if (xQueueSend(commands, &command, 0) != pdTRUE) {
@@ -116,59 +116,40 @@ static bool queueCommand(QueueHandle_t commands, const Command& command) {
     return true;
 }
 
-bool ControlLink::stop() {
+bool sendStop() {
     Command command = {};
     command.opcode = Opcode::Stop;
-    return queueCommand(commands, command);
+    return queueCommand(command);
 }
 
-bool ControlLink::setTargetPose(float x, float y, float theta) {
+bool sendTargetPose(const Pose& target) {
     Command command = {};
     command.opcode = Opcode::TargetPose;
-    command.x = x;
-    command.y = y;
-    command.theta = theta;
-    return queueCommand(commands, command);
+    command.pose = target;
+    return queueCommand(command);
 }
 
-bool ControlLink::setPose(float x, float y, float theta) {
+bool sendPose(const Pose& pose) {
     Command command = {};
     command.opcode = Opcode::SetPose;
-    command.x = x;
-    command.y = y;
-    command.theta = theta;
-    return queueCommand(commands, command);
+    command.pose = pose;
+    return queueCommand(command);
 }
 
-bool ControlLink::setServo(uint8_t id, uint8_t angleDeg) {
+bool sendServo(uint8_t id, uint8_t angleDeg) {
     Command command = {};
     command.opcode = Opcode::SetServo;
     command.servoId = id;
     command.angleDeg = angleDeg;
-    return queueCommand(commands, command);
+    return queueCommand(command);
 }
 
-void ControlLink::taskEntry(void* self) {
-    static_cast<ControlLink*>(self)->run();
-}
-
-void IRAM_ATTR ControlLink::onHandshake(void* self) {
-    BaseType_t woken = pdFALSE;
-    xSemaphoreGiveFromISR(static_cast<ControlLink*>(self)->ready, &woken);
-    portYIELD_FROM_ISR(woken);
-}
-
-// SPI crosstalk on the handshake line fakes rising edges: forget them before the ControlBoard can re-arm
-void IRAM_ATTR ControlLink::onTransferDone(spi_transaction_t* transaction) {
-    xSemaphoreTakeFromISR(static_cast<ControlLink*>(transaction->user)->ready, nullptr);
-}
-
-bool ControlLink::waitForHandshake() {
+static bool waitForHandshake() {
     // Already high: the slave armed before our ISR existed (e.g. both boards booting)
-    return xSemaphoreTake(ready, pdMS_TO_TICKS(HANDSHAKE_TIMEOUT_MS)) == pdTRUE || gpio_get_level(pins.handshake) == 1;
+    return xSemaphoreTake(ready, pdMS_TO_TICKS(HANDSHAKE_TIMEOUT_MS)) == pdTRUE || gpio_get_level(handshakePin) == 1;
 }
 
-void ControlLink::waitForControlBoard() {
+static void waitForControlBoard() {
     while (!waitForHandshake()) {
         ESP_LOGW(TAG, "ControlBoard not ready");
     }
@@ -176,26 +157,27 @@ void ControlLink::waitForControlBoard() {
 
 static void encodeCommand(uint8_t* frame, uint8_t seq, const Command& command) {
     switch (command.opcode) {
-    case Opcode::Stop:
-        encodeStop(frame, seq);
-        break;
-    case Opcode::TargetPose:
-        encodeTargetPose(frame, seq, command.x, command.y, command.theta);
-        break;
-    case Opcode::SetPose:
-        encodeSetPose(frame, seq, command.x, command.y, command.theta);
-        break;
-    case Opcode::SetServo:
-        encodeSetServo(frame, seq, command.servoId, command.angleDeg);
-        break;
-    default:
-        encodeNop(frame, seq);
-        break;
+        case Opcode::Stop:
+            encodeStop(frame, seq);
+            break;
+        case Opcode::TargetPose:
+            encodeTargetPose(frame, seq, command.pose.x, command.pose.y, command.pose.theta);
+            break;
+        case Opcode::SetPose:
+            encodeSetPose(frame, seq, command.pose.x, command.pose.y, command.pose.theta);
+            break;
+        case Opcode::SetServo:
+            encodeSetServo(frame, seq, command.servoId, command.angleDeg);
+            break;
+        default:
+            encodeNop(frame, seq);
+            break;
     }
 }
 
 // Checks the reply in rxFrame and publishes it. seq: the request just sent; first: no earlier request to answer
-void ControlLink::handleReply(uint8_t seq, bool first) {
+static void handleReply(uint8_t seq, bool first) {
+    static uint8_t lastFlags = 0;
     Reply reply;
     if (!decodeReply(rxFrame, &reply)) {
         ESP_LOGW(TAG, "bad reply (magic 0x%02x)", rxFrame[0]);
@@ -213,10 +195,11 @@ void ControlLink::handleReply(uint8_t seq, bool first) {
     }
     // Without odometry the ControlBoard sends 0, 0, 0
     if (!(reply.flags & FLAG_ODOMETRY_NOT_READY)) {
-        pami.pose.set({reply.x, reply.y, reply.theta});
+        pami->pose.set({reply.x, reply.y, reply.theta});
     }
     if (reply.flags & FLAG_RESTARTED) {
-        pami.controlRestarted = true;
+        xQueueReset(commands); // the old moves would fill its inbox, which it doesn't read while the OTOS starts
+        pami->controlRestarted = true;
     }
     if (reply.flags != lastFlags) {
         ESP_LOGW(TAG, "flags:%s%s%s%s",
@@ -230,7 +213,21 @@ void ControlLink::handleReply(uint8_t seq, bool first) {
              reply.theta);
 }
 
-void ControlLink::run() {
+// txFrame out, rxFrame in
+static bool transmit() {
+    spi_transaction_t transaction = {};
+    transaction.length = FRAME_LEN * 8;
+    transaction.tx_buffer = txFrame;
+    transaction.rx_buffer = rxFrame;
+    esp_err_t err = spi_device_transmit(device, &transaction);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "spi_device_transmit failed: %s", esp_err_to_name(err));
+        return false;
+    }
+    return true;
+}
+
+static void controlLinkTask(void*) {
     uint8_t seq = 0;
     bool first = true;
     while (true) {
@@ -240,7 +237,7 @@ void ControlLink::run() {
             command.opcode = Opcode::Nop;
         }
 
-        // Held until the reply is read, so pushImage never interleaves with the exchange
+        // Held until the reply is read, so pushControlImage never interleaves with the exchange
         xSemaphoreTake(bus, portMAX_DELAY);
         waitForControlBoard();
         encodeCommand(txFrame, seq, command);
@@ -253,33 +250,19 @@ void ControlLink::run() {
     }
 }
 
-bool ControlLink::transmit() {
-    spi_transaction_t transaction = {};
-    transaction.length = FRAME_LEN * 8;
-    transaction.tx_buffer = txFrame;
-    transaction.rx_buffer = rxFrame;
-    transaction.user = this;
-    esp_err_t err = spi_device_transmit(device, &transaction);
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "spi_device_transmit failed: %s", esp_err_to_name(err));
-        return false;
-    }
-    return true;
-}
-
 // Runs the push state machine over the real SPI; the caller holds the bus
-struct ControlLink::SpiOtaPort : OtaPort {
-        SpiOtaPort(ControlLink& link, const esp_partition_t* image) : link(link), image(image) {}
+struct SpiOtaPort : OtaPort {
+        explicit SpiOtaPort(const esp_partition_t* image) : image(image) {}
 
         bool exchange(const uint8_t* tx, uint8_t* rx) override {
-            if (!link.waitForHandshake()) {
+            if (!waitForHandshake()) {
                 return false;
             }
-            memcpy(link.txFrame, tx, FRAME_LEN); // the caller's buffers may not be DMA-capable
-            if (!link.transmit()) {
+            memcpy(txFrame, tx, FRAME_LEN); // the caller's buffers may not be DMA-capable
+            if (!transmit()) {
                 return false;
             }
-            memcpy(rx, link.rxFrame, FRAME_LEN);
+            memcpy(rx, rxFrame, FRAME_LEN);
             return true;
         }
 
@@ -295,18 +278,43 @@ struct ControlLink::SpiOtaPort : OtaPort {
         }
 
     private:
-        ControlLink& link;
         const esp_partition_t* image;
 };
 
-OtaResult ControlLink::pushImage(const esp_partition_t* image, uint32_t size, uint32_t crc) {
-    // run() can hold the bus forever while the Control is unplugged, so give up rather than hang the OTA task
+OtaResult pushControlImage(const esp_partition_t* image, uint32_t size, uint32_t crc) {
+    // The task can hold the bus forever while the Control is unplugged, so give up rather than hang the OTA task
     if (bus == nullptr || xSemaphoreTake(bus, pdMS_TO_TICKS(PUSH_BUS_TIMEOUT_MS)) != pdTRUE) {
-        ESP_LOGE(TAG, "pushImage: bus not available");
+        ESP_LOGE(TAG, "pushControlImage: bus not available");
         return OtaResult::Failed;
     }
-    SpiOtaPort port(*this, image);
-    OtaResult result = ::pushImage(port, size, crc);
+    SpiOtaPort port(image);
+    OtaResult result = pushImage(port, size, crc);
+    pami->controlRestarted = true; // the push read the only reply with FLAG_RESTARTED
     xSemaphoreGive(bus);
     return result;
+}
+
+bool startControlLink(Pami& sharedPami, const ControlLinkPins& pins) {
+    pami = &sharedPami;
+    handshakePin = pins.handshake;
+    if (!initSpi(pins)) {
+        return false;
+    }
+
+    ready = xSemaphoreCreateBinary();
+    commands = xQueueCreate(COMMAND_QUEUE_DEPTH, sizeof(Command));
+    bus = xSemaphoreCreateMutex();
+    if (bus == nullptr || ready == nullptr || commands == nullptr) {
+        ESP_LOGE(TAG, "out of memory");
+        return false;
+    }
+
+    if (!initHandshake()) {
+        return false;
+    }
+    if (xTaskCreatePinnedToCore(controlLinkTask, "controlLink", STACK_BYTES, nullptr, PRIORITY, nullptr, CORE) != pdPASS) {
+        ESP_LOGE(TAG, "cannot create task");
+        return false;
+    }
+    return true;
 }

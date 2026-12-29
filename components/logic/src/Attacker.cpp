@@ -1,9 +1,13 @@
 #include "logic/Attacker.hpp"
 
-// TODO: prepare for attack phase
+// Past the end of the moat, a PAMI still covers 40 mm of it and leaves room for another in the middle
+constexpr float SIDE_STEP_MM = 230;
+
 void Attacker::stable(const RobotState& state) {
 }
 
-// TODO: reach the moat, then dodge late along it, away from the opposing defender
 void Attacker::attack(const RobotState& state) {
+    if (leaveStable(state)) {
+        goal.pose = freeSpot(state, SIDE_STEP_MM);
+    }
 }
