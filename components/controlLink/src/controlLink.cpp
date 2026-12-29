@@ -45,7 +45,8 @@ static void IRAM_ATTR onHandshake(void*) {
     portYIELD_FROM_ISR(woken);
 }
 
-// SPI crosstalk on the handshake line fakes rising edges: forget them before the ControlBoard can re-arm
+// During a transfer, noise from the SPI lines looks like the handshake line rising. It is forgotten here, before the
+// ControlBoard raises the line for real: else the next frame would leave before it is ready, and be lost
 static void IRAM_ATTR onTransferDone(spi_transaction_t*) {
     xSemaphoreTakeFromISR(ready, nullptr);
 }
