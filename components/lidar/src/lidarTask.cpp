@@ -31,7 +31,7 @@ static void publishObjects(std::span<Point> points, const Point& lidarPosition, 
     table.stones.get(&stones); // no age limit, like the path that avoids them: else, without the mast, each one is a robot
     points = dropStones(points, stones);
     std::vector<Robot> obstacles = findObjects(points, lidarPosition);
-    table.obstacles.set(obstacles);
+    table.currentLidarObstacles.set(obstacles);
     logObjects(obstacles);
 
     points = dropRobots(points, robotsFromMast(table));

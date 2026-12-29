@@ -56,7 +56,9 @@ struct TableState {
                 Shared<std::vector<Robot>> mainRobots; // mastLink
         } opponents;
         Shared<std::vector<Stone>> stones;    // mastLink
-        Shared<std::vector<Robot>> obstacles; // lidar: every robot, where it is now, for the emergency stop. The mast is late
+        // lidar: every robot, where it is now. The emergency stop can't use the other lists: the mast's positions are late,
+        // so a robot coming at us would be closer than we think
+        Shared<std::vector<Robot>> currentLidarObstacles;
 };
 
 enum class Team : uint8_t {

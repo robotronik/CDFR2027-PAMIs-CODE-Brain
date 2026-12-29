@@ -163,7 +163,7 @@ static Danger findDanger(const std::optional<Pose>& target, const RobotState& st
         return Danger::NoPose;
     }
     std::vector<Robot> obstacles;
-    if (!pami->table.obstacles.get(&obstacles, MAX_AGE)) {
+    if (!pami->table.currentLidarObstacles.get(&obstacles, MAX_AGE)) {
         return Danger::NoLidar;
     }
     dropAttackedPami(obstacles, *pami);
