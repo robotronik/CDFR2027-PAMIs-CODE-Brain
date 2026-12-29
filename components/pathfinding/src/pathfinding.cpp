@@ -8,10 +8,10 @@
 static const char* TAG = "pathfinding";
 
 // Blocking between runs lets core 1's idle task feed the watchdog
-static constexpr int PERIOD_MS = 100;
-static constexpr int PRIORITY = 2; // below the logic and the LIDAR
-static constexpr int STACK_BYTES = 4096;
-static constexpr int CORE = 1;
+constexpr int PERIOD_MS = 100;
+constexpr int PRIORITY = 2; // below the logic and the LIDAR
+constexpr int STACK_BYTES = 4096;
+constexpr int CORE = 1;
 
 static void pathfindingTask(void* arg) {
     Pami& pami = *(Pami*)arg;

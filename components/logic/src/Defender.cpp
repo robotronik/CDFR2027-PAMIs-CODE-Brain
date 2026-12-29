@@ -2,19 +2,19 @@
 
 #include <cmath>
 
-static constexpr int ARM_SERVO = 0; // connector SERVO_1
+constexpr int ARM_SERVO = 0; // connector SERVO_1
 // TODO: measure the angles. Empty: the servo isn't powered
-static constexpr std::optional<uint8_t> ARM_FOLDED;
-static constexpr std::optional<uint8_t> ARM_DEPLOYED;
+constexpr std::optional<uint8_t> ARM_FOLDED;
+constexpr std::optional<uint8_t> ARM_DEPLOYED;
 // TODO: a bit less than what the arm reaches past the body. The rules only let the arm touch
-static constexpr float BODY_GAP_MM = 50;
+constexpr float BODY_GAP_MM = 50;
 
 // Reaches the middle of our two side moats, 710 mm from the post
-static constexpr float GUARD_RADIUS_MM = 800;
+constexpr float GUARD_RADIUS_MM = 800;
 
 // How far beside its post it waits when a robot is parked there. Enough for a main robot
-static constexpr float SIDE_STEP_MM = 450;
-static constexpr int LOST_CYCLES = 50; // 1 s: the lidar can lose it for a moment
+constexpr float SIDE_STEP_MM = 450;
+constexpr int LOST_CYCLES = 50; // 1 s: the lidar can lose it for a moment
 
 static inline float distanceTo(const Pose& pose, const Robot& object) {
     return std::hypot(object.center.x - pose.x, object.center.y - pose.y);

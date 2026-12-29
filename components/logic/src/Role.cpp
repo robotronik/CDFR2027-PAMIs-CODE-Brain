@@ -3,12 +3,12 @@
 #include <algorithm>
 #include <cmath>
 
-static constexpr float EXIT_MM = 250; // the stable is 200 mm deep
-static constexpr float EXIT_TOLERANCE_MM = 30;
+constexpr float EXIT_MM = 250; // the stable is 200 mm deep
+constexpr float EXIT_TOLERANCE_MM = 30;
 // To the closest side of a robot. Closer, the pathfinding may not find a way to the spot
-static constexpr float SPOT_CLEARANCE_MM = 170;
+constexpr float SPOT_CLEARANCE_MM = 170;
 // Another spot must be this much freer: else the lidar noise would make it go back and forth between two
-static constexpr float MIN_GAIN_MM = 100;
+constexpr float MIN_GAIN_MM = 100;
 
 Goal Role::run(Phase phase, const RobotState& state) {
     switch (phase) {

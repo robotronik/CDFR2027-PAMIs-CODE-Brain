@@ -15,11 +15,11 @@
 static const char* TAG = "main";
 
 // Debug: false = not started. To turn off Wi-Fi and OTA, empty WIFI_SSID in menuconfig
-static constexpr bool DEBUG_ENABLE_CONTROL_LINK = true; // if false, set DEBUG_ENABLE_LOGIC to false too
-static constexpr bool DEBUG_ENABLE_MAST_LINK = true; // if false, the match never starts
-static constexpr bool DEBUG_ENABLE_LIDAR = true; // if false, the PAMI never moves
-static constexpr bool DEBUG_ENABLE_PATHFINDING = true;
-static constexpr bool DEBUG_ENABLE_LOGIC = true;
+constexpr bool DEBUG_ENABLE_CONTROL_LINK = true; // if false, set DEBUG_ENABLE_LOGIC to false too
+constexpr bool DEBUG_ENABLE_MAST_LINK = true; // if false, the match never starts
+constexpr bool DEBUG_ENABLE_LIDAR = true; // if false, the PAMI never moves
+constexpr bool DEBUG_ENABLE_PATHFINDING = true;
+constexpr bool DEBUG_ENABLE_LOGIC = true;
 
 // NVS holds the Wi-Fi calibration and the last Control image OTA pushed
 static void initNvs() {

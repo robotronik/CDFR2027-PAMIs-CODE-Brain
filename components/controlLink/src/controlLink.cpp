@@ -15,13 +15,13 @@
 static const char* TAG = "controlLink";
 
 // The ControlBoard reads the OTOS every 10 ms, and stops the motors after 500 ms without a valid frame
-static const int EXCHANGE_PERIOD_MS = 10;
-static const int HANDSHAKE_TIMEOUT_MS = 100;
-static const int COMMAND_QUEUE_DEPTH = 8;
-static const int PUSH_BUS_TIMEOUT_MS = 2000;
-static const int STACK_BYTES = 4096;
-static const int PRIORITY = 5;
-static const int CORE = 0;
+constexpr int EXCHANGE_PERIOD_MS = 10;
+constexpr int HANDSHAKE_TIMEOUT_MS = 100;
+constexpr int COMMAND_QUEUE_DEPTH = 8;
+constexpr int PUSH_BUS_TIMEOUT_MS = 2000;
+constexpr int STACK_BYTES = 4096;
+constexpr int PRIORITY = 5;
+constexpr int CORE = 0;
 
 struct Command {
         Opcode opcode;

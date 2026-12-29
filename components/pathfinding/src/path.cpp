@@ -7,15 +7,15 @@
 #include <cmath>
 #include <queue>
 
-static constexpr float TILE_SIZE = 40.0f; // mm
-static constexpr uint8_t BLOCKED = 255;   // tile cost
+constexpr float TILE_SIZE = 40.0f; // mm
+constexpr uint8_t BLOCKED = 255;   // tile cost
 
 // Tuned in the simulator (CDFR2027-PAMIs-SIM), with TOLERANCE in straightenPath
-static constexpr float SAFETY_MARGIN = 100.0f;   // mm beyond the robot's radius where driving costs more
-static constexpr uint8_t SAFETY_MARGIN_COST = 2; // tile cost at its inner edge, 0 at its outer edge
+constexpr float SAFETY_MARGIN = 100.0f;   // mm beyond the robot's radius where driving costs more
+constexpr uint8_t SAFETY_MARGIN_COST = 2; // tile cost at its inner edge, 0 at its outer edge
 
-static constexpr size_t GRID_LINES = 2 * TABLE_HALF_WIDTH / TILE_SIZE;
-static constexpr size_t GRID_COLUMNS = 2 * TABLE_HALF_LENGTH / TILE_SIZE;
+constexpr size_t GRID_LINES = 2 * TABLE_HALF_WIDTH / TILE_SIZE;
+constexpr size_t GRID_COLUMNS = 2 * TABLE_HALF_LENGTH / TILE_SIZE;
 
 struct TileIndexes {
         uint8_t line;   // along x, the table's width
@@ -42,7 +42,7 @@ struct Box {
 };
 
 // 2027 rules, plan G.1: piles of 320 x 110 mm stones at the start of the match
-static constexpr Box QUARRIES[] = {
+constexpr Box QUARRIES[] = {
     {{-945, 750}, 55, 160},
     {{-945, 250}, 55, 160},
     {{-945, -250}, 55, 160},
@@ -55,7 +55,7 @@ static constexpr Box QUARRIES[] = {
     {{500, 0}, 160, 55},
 };
 
-static constexpr Box BORDERS[] = {
+constexpr Box BORDERS[] = {
     {{-TABLE_HALF_WIDTH, 0}, 0, TABLE_HALF_LENGTH},
     {{TABLE_HALF_WIDTH, 0}, 0, TABLE_HALF_LENGTH},
     {{0, -TABLE_HALF_LENGTH}, TABLE_HALF_WIDTH, 0},

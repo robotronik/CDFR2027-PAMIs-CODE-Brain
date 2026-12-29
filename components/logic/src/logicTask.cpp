@@ -16,15 +16,15 @@
 
 static const char* TAG = "logic";
 
-static constexpr int PERIOD_MS = 20;
+constexpr int PERIOD_MS = 20;
 // 0.5 s. Longer, the attackers take fewer moats in simulation. Shorter, they pass closer to crossing robots
-static constexpr int PARKED_CYCLES = 500 / PERIOD_MS;
-static constexpr int PRIORITY = 10; // above the LIDAR and the pathfinding
-static constexpr int STACK_BYTES = 4096;
-static constexpr int CORE = 1;
+constexpr int PARKED_CYCLES = 500 / PERIOD_MS;
+constexpr int PRIORITY = 10; // above the LIDAR and the pathfinding
+constexpr int STACK_BYTES = 4096;
+constexpr int CORE = 1;
 
 // mm. The defender's goal moves: a path that ends this close to it is still good
-static constexpr float GOAL_TOLERANCE = 200;
+constexpr float GOAL_TOLERANCE = 200;
 
 static Pami* pami;
 static Role* role;

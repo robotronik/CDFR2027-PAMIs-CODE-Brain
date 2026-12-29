@@ -8,14 +8,14 @@
 
 static const char* TAG = "lidar";
 
-static constexpr int PRIORITY = 8; // below the logic, above the pathfinding
-static constexpr int STACK_BYTES = 4096;
-static constexpr int CORE = 1;
+constexpr int PRIORITY = 8; // below the logic, above the pathfinding
+constexpr int STACK_BYTES = 4096;
+constexpr int CORE = 1;
 
 // TODO: estimate, measure on the robot. Closer points are the PAMI itself, and would make mustStop block every move
-static constexpr float MIN_DISTANCE_MM = 60.0f;
+constexpr float MIN_DISTANCE_MM = 60.0f;
 // The C1 measures 5000 points/s and turns at 8 Hz at the slowest: 625, plus a margin
-static constexpr size_t MAX_ROTATION_POINTS = 700;
+constexpr size_t MAX_ROTATION_POINTS = 700;
 
 static inline void logObjects(const std::vector<Robot>& objects) {
     ESP_LOGD(TAG, "%u objects", (unsigned)objects.size());

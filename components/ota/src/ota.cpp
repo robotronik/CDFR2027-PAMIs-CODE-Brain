@@ -25,11 +25,11 @@
 
 static const char* TAG = "ota";
 
-static constexpr int BEGIN_TIMEOUT_MS = 10000; // a last try can take 8 s more: 7 to look the name up, 1 to connect
-static constexpr int BEGIN_RETRY_MS = 1000;
-static constexpr int STACK_BYTES = 8192;
-static constexpr int PRIORITY = 1;
-static constexpr int CORE = 0;
+constexpr int BEGIN_TIMEOUT_MS = 10000; // a last try can take 8 s more: 7 to look the name up, 1 to connect
+constexpr int BEGIN_RETRY_MS = 1000;
+constexpr int STACK_BYTES = 8192;
+constexpr int PRIORITY = 1;
+constexpr int CORE = 0;
 
 static std::atomic<bool> finished{false};
 

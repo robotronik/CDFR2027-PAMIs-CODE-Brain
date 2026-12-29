@@ -19,7 +19,7 @@ These rules apply to new and edited code; don't rewrite old code just for style.
 
 - Classes, structs and enums: PascalCase (`RobotState`, `Pose`). Enums are `enum class`, values PascalCase (`Phase::Waiting`).
 - Functions and variables: camelCase (`freeSpot`). No two functions with one name.
-- Constants and macros: UPPER_SNAKE (`SERVO_COUNT`). Use `constexpr` for new constants.
+- Constants and macros: UPPER_SNAKE (`SERVO_COUNT`). Use `constexpr` for new constants, without `static` outside a function.
 - Booleans and predicates read as a question (`isSameMove`, `hasSent`). A function that blocks says so (`waitForHandshake`).
 - No bare numbers in the logic: name them (`CHUNK_BYTES`, `STACK_BYTES`). Distances are in mm and angles in rad.
 - Files: named after their class (`Attacker.cpp`) or module (`scan.cpp`). New headers: `.hpp`.

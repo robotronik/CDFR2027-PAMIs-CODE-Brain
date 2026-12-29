@@ -4,19 +4,19 @@
 #include <cmath>
 
 // TODO: measure on the robot. Lidar 0° direction (rad, counter-clockwise from the robot front) and position (mm)
-static constexpr float MOUNT_ANGLE = 0.0f;
-static constexpr float MOUNT_X = 0.0f;
-static constexpr float MOUNT_Y = 0.0f;
+constexpr float MOUNT_ANGLE = 0.0f;
+constexpr float MOUNT_X = 0.0f;
+constexpr float MOUNT_Y = 0.0f;
 // TODO: check on the robot. Largest distance (mm) between two consecutive points of one object
-static constexpr float GLOB_POINT_DISTANCE = 100.0f;
-static constexpr size_t MIN_GLOB_POINTS = 3; // fewer is noise
+constexpr float GLOB_POINT_DISTANCE = 100.0f;
+constexpr size_t MIN_GLOB_POINTS = 3; // fewer is noise
 // TODO: check on the table. mm: closer to a border, it is a wall or somebody. It also hides a PAMI against the border.
 // Smaller, our two PAMIs in a stable see each other: each waits for the other, and none leaves
-static constexpr float TABLE_MARGIN = 150.0f;
+constexpr float TABLE_MARGIN = 150.0f;
 // TODO: check on the robot. mm: lidar and mast noise, small error on our pose
-static constexpr float STONE_MARGIN = 50.0f;
+constexpr float STONE_MARGIN = 50.0f;
 // TODO: check on the robot. mm: what a robot covers at 0.5 m/s in the 200 ms its position takes to come
-static constexpr float ROBOT_MARGIN = 100.0f;
+constexpr float ROBOT_MARGIN = 100.0f;
 
 bool decodeNode(const ResponseDataNode& node, LidarPoint& point) {
     bool start = node.syncAndQuality & 0x1;
@@ -77,7 +77,7 @@ void dropRobots(std::vector<Point>& points, const std::vector<Robot>& robots) {
 // glob is not empty
 static Robot calculateRobotFromGlob(const std::vector<Point>& glob, const Point& lidarPosition) {
     float closest = INFINITY;
-    Point mean = {0.0f, 0.0f};
+    Point mean = {};
     for (const Point& point : glob) {
         closest = std::min(closest, std::hypot(point.x - lidarPosition.x, point.y - lidarPosition.y));
         mean.x += point.x / glob.size();
@@ -115,7 +115,7 @@ std::vector<Robot> findObjects(const std::vector<Point>& points, const Point& li
     // Start at that point and go around the whole rotation, plus one step to close the last glob
     for (size_t i = 0; i <= points.size(); i++) {
         const Point& point = points[(start + i) % points.size()];
-        bool isOver = i == points.size();
+        bool isOver = (i == points.size());
         if (isOver || isNewGlob(lastPoint, point)) {
             if (currentGlob.size() >= MIN_GLOB_POINTS) {
                 objects.push_back(calculateRobotFromGlob(currentGlob, lidarPosition));

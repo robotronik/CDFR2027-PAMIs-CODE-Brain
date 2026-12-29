@@ -12,14 +12,14 @@
 
 static const char* TAG = "mastLink";
 
-static constexpr int PERIOD_MS = 100;
-static constexpr int PRIORITY = 4; // below controlLink (5), above the OTA (1)
+constexpr int PERIOD_MS = 100;
+constexpr int PRIORITY = 4; // below controlLink (5), above the OTA (1)
 // About 2 KB of messages in the task's frames, plus getaddrinfo and logging
-static constexpr int STACK_BYTES = 6144;
-static constexpr int CORE = 0;
-static constexpr int RETRY_MS = 1000;
+constexpr int STACK_BYTES = 6144;
+constexpr int CORE = 0;
+constexpr int RETRY_MS = 1000;
 // The station stays awake this long after it sends: a later answer is delayed by the Wi-Fi power saving
-static constexpr int RECEIVE_TIMEOUT_MS = 50;
+constexpr int RECEIVE_TIMEOUT_MS = 50;
 
 static int pamiId = 0;
 
