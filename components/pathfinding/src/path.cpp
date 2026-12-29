@@ -6,7 +6,6 @@
 #include <array>
 #include <cmath>
 #include <functional>
-#include <queue>
 
 constexpr float TILE_SIZE = 40.0f; // mm
 constexpr uint8_t BLOCKED = 255;   // tile cost
@@ -23,6 +22,10 @@ struct TileIndexes {
         uint8_t column; // along y, its length
 };
 static_assert(GRID_LINES <= 256 && GRID_COLUMNS <= 256);
+
+// At most 1134 tiles and 174 points on 480 000 random tables. Full, the search leaves tiles out: the path may be longer
+constexpr size_t MAX_TILES_TO_EXPLORE = 2048;
+constexpr size_t USUAL_PATH_POINTS = 200;
 
 struct Tile {
         TileIndexes indexes;
@@ -195,7 +198,9 @@ static float lineCost(const Grid& grid, const Pose& from, const Pose& to) {
 
 // Walk back from goal to start, then flip the list. The start is left out: the logic drives to the first point.
 static std::vector<Pose> rebuildPath(const Parents& parents, TileIndexes start, const Pose& goal) {
-    std::vector<Pose> path = {goal};
+    std::vector<Pose> path;
+    path.reserve(USUAL_PATH_POINTS);
+    path.push_back(goal);
     TileIndexes tile = poseToTile(goal);
     while (tile.line != start.line || tile.column != start.column) {
         tile = parents[tile.line][tile.column];
@@ -262,16 +267,18 @@ static std::vector<Pose> computePath(const Grid& grid, const Pose& pose, const P
         line.fill(INFINITY);
     }
 
-    std::priority_queue<Tile, std::vector<Tile>, std::greater<Tile>> toExplore;
+    static std::array<Tile, MAX_TILES_TO_EXPLORE> toExplore; // a priority queue: the lowest total comes out first
+    toExplore[0] = {startTile, 0.0f};
+    size_t toExploreCount = 1;
     costs[startTile.line][startTile.column] = 0.0f;
-    toExplore.push({startTile, 0.0f});
 
     TileIndexes closest = startTile; // to the goal, among the free tiles explored
     // The robot can start too close to an object: let it out by the shortest way, never back in
     bool isLeaving = true;
-    while (!toExplore.empty()) {
-        TileIndexes tile = toExplore.top().indexes;
-        toExplore.pop();
+    while (toExploreCount > 0) {
+        std::pop_heap(toExplore.begin(), toExplore.begin() + toExploreCount, std::greater<Tile>());
+        toExploreCount--;
+        TileIndexes tile = toExplore[toExploreCount].indexes;
         bool isFree = grid[tile.line][tile.column] != BLOCKED;
         float left = calculateHeuristic(tile, goalTile);
         if (isFree) {
@@ -302,10 +309,12 @@ static std::vector<Pose> computePath(const Grid& grid, const Pose& pose, const P
 
                 TileIndexes next = {(uint8_t)line, (uint8_t)column};
                 float cost = costs[tile.line][tile.column] + calculateHeuristic(tile, next) + grid[line][column];
-                if (cost < costs[line][column]) {
+                if (cost < costs[line][column] && toExploreCount < MAX_TILES_TO_EXPLORE) {
                     costs[line][column] = cost;
                     parents[line][column] = tile;
-                    toExplore.push({next, cost + calculateHeuristic(next, goalTile)});
+                    toExplore[toExploreCount] = {next, cost + calculateHeuristic(next, goalTile)};
+                    toExploreCount++;
+                    std::push_heap(toExplore.begin(), toExplore.begin() + toExploreCount, std::greater<Tile>());
                 }
             }
         }

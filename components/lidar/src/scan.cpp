@@ -78,16 +78,19 @@ std::span<Point> dropRobots(std::span<Point> points, const std::vector<Robot>& r
     return points;
 }
 
-// glob is not empty
-static Robot calculateRobotFromGlob(const std::vector<Point>& glob, const Point& lidarPosition) {
+// The glob: count points in a row, at least one. It can go past the end of the rotation, back to its beginning
+static Robot calculateRobotFromGlob(std::span<const Point> points, size_t start, size_t count, const Point& lidarPosition) {
     float closest = INFINITY;
     Point mean = {};
-    for (const Point& point : glob) {
+    for (size_t i = start; i < start + count; i++) {
+        const Point& point = points[i % points.size()];
         closest = std::min(closest, std::hypot(point.x - lidarPosition.x, point.y - lidarPosition.y));
-        mean.x += point.x / glob.size();
-        mean.y += point.y / glob.size();
+        mean.x += point.x / count;
+        mean.y += point.y / count;
     }
-    float length = std::hypot(glob.back().x - glob.front().x, glob.back().y - glob.front().y);
+    const Point& first = points[start % points.size()];
+    const Point& last = points[(start + count - 1) % points.size()];
+    float length = std::hypot(last.x - first.x, last.y - first.y);
 
     // The center of a square is half its seen length behind its closest point, whatever its angle
     float direction = std::atan2(mean.y - lidarPosition.y, mean.x - lidarPosition.x);
@@ -114,20 +117,24 @@ std::vector<Robot> findObjects(std::span<const Point> points, const Point& lidar
         }
     }
 
-    std::vector<Point> currentGlob;
+    size_t globStart = start;
+    size_t globCount = 0;
     Point lastPoint = points[start];
     // Start at that point and go around the whole rotation, plus one step to close the last glob
     for (size_t i = 0; i <= points.size(); i++) {
         const Point& point = points[(start + i) % points.size()];
         bool isOver = (i == points.size());
         if (isOver || isNewGlob(lastPoint, point)) {
-            if (currentGlob.size() >= MIN_GLOB_POINTS) {
-                objects.push_back(calculateRobotFromGlob(currentGlob, lidarPosition));
+            if (globCount >= MIN_GLOB_POINTS) {
+                objects.push_back(calculateRobotFromGlob(points, globStart, globCount, lidarPosition));
             }
-            currentGlob.clear();
+            globCount = 0;
         }
         if (isAwayFromTableBorders(point)) {
-            currentGlob.push_back(point);
+            if (globCount == 0) {
+                globStart = start + i;
+            }
+            globCount++;
         }
         lastPoint = point;
     }
