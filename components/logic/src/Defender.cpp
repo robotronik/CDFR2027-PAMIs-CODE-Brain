@@ -44,10 +44,10 @@ void Defender::stable(const RobotState& state) {
 }
 
 void Defender::attack(const RobotState& state) {
-    if (!leaveStable(state)) {
+    if (!state.pose || !leaveStable(state)) {
         return;
     }
-    const Robot* prey = state.pose ? findPrey(*state.pose, state) : nullptr;
+    const Robot* prey = findPrey(*state.pose, state);
     if (prey == nullptr) {
         lostCycles++;
         if (!goal.attackedPami || lostCycles > LOST_CYCLES) {

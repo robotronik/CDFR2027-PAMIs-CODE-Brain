@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-constexpr float EXIT_MM = 250; // the stable is 200 mm deep
+constexpr float EXIT_MM = 220; // the stable is 200 mm deep
 constexpr float EXIT_TOLERANCE_MM = 30;
 // To the closest side of a robot. Closer, the pathfinding may not find a way to the spot
 constexpr float SPOT_CLEARANCE_MM = 170;
@@ -37,10 +37,10 @@ bool Role::leaveStable(const RobotState& state) {
         return true;
     }
     goal.pose = state.start;
-    goal.pose->y -= std::copysign(EXIT_MM, state.start.y);
+    goal.pose->y -= std::copysign(EXIT_MM + EXIT_TOLERANCE_MM, state.start.y);
     if (state.pose) {
         float driven = std::fabs(state.start.y) - std::fabs(state.pose->y);
-        hasLeft = driven > EXIT_MM - EXIT_TOLERANCE_MM;
+        hasLeft = driven > EXIT_MM;
     }
     // The outer PAMIs start so close to the border that the pathfinding finds no way out
     goal.isDirect = !hasLeft;
