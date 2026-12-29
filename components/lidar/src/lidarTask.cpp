@@ -42,35 +42,40 @@ static void lidarTask(void* arg) {
     Pami& pami = *(Pami*)arg;
     static std::array<Point, MAX_ROTATION_POINTS> rotation; // static: too big for the stack
     size_t pointCount = 0;
-    bool rotationValid = false;
+    size_t pointsRead = 0; // in this rotation, with those left out
+    bool isRotationValid = false;
     Pose lastPose;
     startScan();
     while (true) {
         LidarPoint point;
         if (!readPoint(point)) {
             startScan();
-            rotationValid = false;
+            isRotationValid = false;
             continue;
         }
         if (point.newScan) {
-            if (rotationValid && pointCount > 0) {
+            if (isRotationValid && pointCount > 0) {
                 Point lidarPosition = toTable({0, 0, false}, lastPose);
                 publishObjects({rotation.data(), pointCount}, lidarPosition, pami.table);
             }
             pointCount = 0;
-            rotationValid = true;
+            pointsRead = 0;
+            isRotationValid = true;
+        }
+        pointsRead++;
+        if (pointsRead > MAX_ROTATION_POINTS) { // two rotations in one: the start of the second was lost
+            isRotationValid = false;
+            continue;
         }
         if (point.distance <= MIN_DISTANCE_MM) {
             continue;
         }
         if (!pami.pose.get(&lastPose, MAX_AGE)) {
-            rotationValid = false;
+            isRotationValid = false;
             continue;
         }
-        if (pointCount < MAX_ROTATION_POINTS) { // full only if the start of a rotation was lost
-            rotation[pointCount] = toTable(point, lastPose);
-            pointCount++;
-        }
+        rotation[pointCount] = toTable(point, lastPose);
+        pointCount++;
     }
 }
 
