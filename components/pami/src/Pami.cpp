@@ -2,6 +2,8 @@
 
 #include <cmath>
 
+// The mast is the most accurate, but it can't see the opposing PAMIs. The lidar only serves to find them, and for the
+// emergency stop
 std::vector<Square> robotsFromMast(TableState& table) {
     std::vector<Square> robots;
     for (auto* list : {&table.allies.pamis, &table.allies.mainRobots, &table.opponents.mainRobots}) {
@@ -22,6 +24,7 @@ std::vector<Square> knownRobots(TableState& table) {
     return robots;
 }
 
+// The PAMIs the defender may attack. None without the mast: the lidar can't tell them from ours
 std::vector<Square> opposingPamis(TableState& table) {
     // Older, ours have driven away from where the mast saw them, and would be taken for opposing ones
     static constexpr std::chrono::milliseconds MAX_ALLY_AGE{200};
@@ -41,12 +44,13 @@ std::vector<Square> opposingPamis(TableState& table) {
     return pamis;
 }
 
+// The defender goes right up to the PAMI it attacks: the path and the emergency stop must not treat it as an obstacle
 void dropAttackedPami(std::vector<Square>& robots, Pami& pami) {
     std::optional<Point> attackedPami;
     if (!pami.attackedPami.get(&attackedPami, MAX_AGE) || !attackedPami) {
         return;
     }
-    // Longer than a PAMI's diagonal: a main robot, even if it touches the PAMI
+    // A PAMI's diagonal is 247 mm. Longer, it is a main robot, maybe touching the PAMI: it must stay an obstacle
     static constexpr float MAX_LENGTH = 250;
     size_t closest = 0;
     float closestDistance = PAMI_LENGTH;

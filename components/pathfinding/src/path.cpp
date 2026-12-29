@@ -62,7 +62,7 @@ static constexpr Box BORDERS[] = {
     {{0, TABLE_HALF_LENGTH}, TABLE_HALF_WIDTH, 0},
 };
 
-// Adds first, like poseToTile: just under the edge, the float sum rounds up to the edge, one tile too far
+// The same sum as poseToTile: just under the edge, it rounds up to the edge, and the tile would be off the grid
 static bool isOnTable(const Pose& pose) {
     bool insideWidth = pose.x >= -TABLE_HALF_WIDTH && pose.x + TABLE_HALF_WIDTH < 2 * TABLE_HALF_WIDTH;
     bool insideLength = pose.y >= -TABLE_HALF_LENGTH && pose.y + TABLE_HALF_LENGTH < 2 * TABLE_HALF_LENGTH;
@@ -147,7 +147,7 @@ static Grid createBorders() {
 }
 
 static void fillGrid(Grid& grid, const std::vector<Stone>& stones, const std::vector<Square>& robots) {
-    static const Grid borders = createBorders(); // they never move
+    static const Grid borders = createBorders();
     grid = borders;
     for (const Stone& stone : stones) {
         addObjectToGrid(grid, {stone.center, stone.length / 2, stone.width / 2, 0.0f, stone.theta});

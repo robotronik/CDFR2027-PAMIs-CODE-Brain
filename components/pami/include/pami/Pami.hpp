@@ -22,12 +22,12 @@ struct Point {
         float y;
 };
 
-// Something on the table. Each type adds its size
+// Something on the table. Each type defines its geometry
 struct GameObject {
         Point center;
 };
 
-// All the lidar can tell: what it sees is taken for a square, at any angle
+// What the lidar sees is taken for a square
 struct Square : GameObject {
         float length; // mm, what is seen of it
 };
@@ -35,11 +35,11 @@ struct Square : GameObject {
 // A box of 320 x 110 x 110 mm: 110 x 110 on the table when it stands
 struct Stone : GameObject {
         float theta;
-        float length; // mm, along theta
+        float length; // mm
         float width;  // mm
 };
 
-// The largest squares the rules allow, deployed: the mast sees where a robot is, not its size
+// The largest squares the rules allow, deployed (perimeters of 1400 and 700 mm): the mast doesn't give the sizes
 constexpr float MAIN_ROBOT_LENGTH = 350.0f; // mm
 constexpr float PAMI_LENGTH = 175.0f;       // mm
 constexpr float OWN_RADIUS = 70.0f;         // mm, our PAMI up to the wheels
@@ -71,7 +71,7 @@ constexpr std::chrono::milliseconds MAX_AGE{500};
 // State the tasks share. One writer per field; only the logic commands the ControlBoard.
 struct Pami {
         Shared<Pose> pose;            // controlLink, from the last ControlBoard reply
-        // Set by controlLink, cleared by the logic: FLAG_RESTARTED lasts one reply, the logic could miss it
+        // The ControlBoard lost its pose, target and servo angles. Set by controlLink, cleared by the logic
         std::atomic<bool> controlRestarted{false};
         TableState table;
         Shared<Team> team;                                       // mastLink, written before startTime
@@ -83,11 +83,7 @@ struct Pami {
         Shared<std::vector<Pose>> path; // pathfinding. Its last point is the goal it was planned for
 };
 
-// The robots whose position comes from the mast. The lists it no longer updates are left out
 std::vector<Square> robotsFromMast(TableState& table);
-// All the robots but us
 std::vector<Square> knownRobots(TableState& table);
-// The ones we may attack. Empty without the mast: we couldn't tell them from ours
 std::vector<Square> opposingPamis(TableState& table);
-// The PAMI we attack is not an obstacle, but what is beside it is
 void dropAttackedPami(std::vector<Square>& robots, Pami& pami);

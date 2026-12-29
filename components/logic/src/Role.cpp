@@ -7,7 +7,7 @@ static constexpr float EXIT_MM = 250; // the stable is 200 mm deep
 static constexpr float EXIT_TOLERANCE_MM = 30;
 // To the closest side of a robot. Closer, the pathfinding may not find a way to the spot
 static constexpr float SPOT_CLEARANCE_MM = 170;
-// The lidar noise must not make it hop between two spots
+// Another spot must be this much freer: else the lidar noise would make it go back and forth between two
 static constexpr float MIN_GAIN_MM = 100;
 
 Goal Role::run(Phase phase, const RobotState& state) {
@@ -42,7 +42,8 @@ bool Role::leaveStable(const RobotState& state) {
         float driven = std::fabs(state.start.y) - std::fabs(state.pose->y);
         hasLeft = driven > EXIT_MM - EXIT_TOLERANCE_MM;
     }
-    goal.isDirect = !hasLeft; // the outer PAMI drives too close to the border for the pathfinding
+    // The outer PAMIs start so close to the border that the pathfinding finds no way out
+    goal.isDirect = !hasLeft;
     return hasLeft;
 }
 

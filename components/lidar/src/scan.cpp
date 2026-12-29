@@ -45,6 +45,7 @@ Point toTable(const LidarPoint& point, const Pose& pose) {
             pose.y + x * sinf(pose.theta) + y * cosf(pose.theta)};
 }
 
+// For the stones and the robots the mast sees, we use its data, not the lidar's
 void dropStones(std::vector<Point>& points, const std::vector<Stone>& stones) {
     for (const Stone& stone : stones) {
         float cosTheta = cosf(stone.theta);

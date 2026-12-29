@@ -52,7 +52,6 @@ struct __attribute__((packed)) InfoResponse {
 };
 static_assert(sizeof(InfoResponse) == 20);
 
-// Opens the UART
 void initLidar(const LidarPins& pins);
 
 // Checks the lidar is a healthy C1, then starts a scan. False if anything fails.

@@ -70,7 +70,7 @@ static void updateStart(std::chrono::steady_clock::time_point now) {
         return;
     }
     int64_t elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - startTime).count();
-    // Booted during the attack: not at its start pose any more, so it stays still
+    // The cord was pulled over 85 s ago: we rebooted during the attack, and aren't at our start pose any more
     if (matchPhase(true, elapsedMs) != Phase::Stable) {
         if (!hasRefusedStart) {
             ESP_LOGW(TAG, "start refused: too late in the match");
@@ -109,7 +109,7 @@ static void handleRestart() {
     if (!pami->controlRestarted.exchange(false)) {
         return;
     }
-    // After a power cut its pose is back to 0, 0, 0
+    // After a power cut, the ControlBoard's pose is back to 0, 0, 0
     Pose lastPose;
     if (pami->hasStarted && pami->pose.get(&lastPose)) {
         sendPose(lastPose);

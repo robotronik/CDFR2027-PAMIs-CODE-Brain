@@ -26,10 +26,7 @@ bool decodeNode(const ResponseDataNode& node, LidarPoint& point);
 // A lidar point in the table frame. pose: the robot's when the point was read.
 Point toTable(const LidarPoint& point, const Pose& pose);
 
-// Erases the points that are on a stone
 void dropStones(std::vector<Point>& points, const std::vector<Stone>& stones);
-// Erases the points that are on a robot, whatever its angle
 void dropRobots(std::vector<Point>& points, const std::vector<Square>& robots);
 
-// Each object seen. points: one rotation, in the order they were read. lidar: its position. Both in the table frame
 std::vector<Square> findObjects(const std::vector<Point>& points, const Point& lidar);

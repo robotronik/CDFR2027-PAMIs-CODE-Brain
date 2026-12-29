@@ -47,13 +47,11 @@ static void lidarTask(void* arg) {
     while (true) {
         LidarPoint point;
         if (!readPoint(point)) {
-            // It wasn't ready at boot, or lost its power for a moment: it only scans when asked
             startScan();
             rotationValid = false;
             continue;
         }
         if (point.newScan) {
-            // No point at all: the lidar is covered, the table isn't empty
             if (rotationValid && !rotation.empty()) {
                 Point lidar = toTable({0, 0, false}, pose);
                 publishObjects(rotation, lidar, pami.table);

@@ -3,6 +3,7 @@
 #include <chrono>
 #include <mutex>
 
+// A value shared between tasks: one task writes it, the others read a copy of the latest write
 template <typename T>
 class Shared {
     public:
@@ -16,7 +17,6 @@ class Shared {
         // False if never written or written more than maxAge ago: treat the data as absent
         bool get(T* value, std::chrono::milliseconds maxAge = std::chrono::milliseconds::max()) {
             std::lock_guard<std::mutex> lock(mutex);
-            // Cast first: converting milliseconds::max() to the clock's nanoseconds would overflow
             auto age = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - written);
             if (!hasValue || age > maxAge) {
                 return false;
